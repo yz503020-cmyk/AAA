@@ -118,7 +118,7 @@ static class AppProfiles
     if (d.Length > 3) set.Add(d);
   }
 
-  static string CleanExePath(string s)
+  internal static string CleanExePath(string s)
   {
     s = s.Trim();
     if (s.StartsWith('"')) { int e = s.IndexOf('"', 1); return e > 0 ? s[1..e] : s.Trim('"'); }

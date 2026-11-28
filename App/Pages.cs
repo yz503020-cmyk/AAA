@@ -139,59 +139,157 @@ public partial class MainWindow
   // ===================== 4. ניקוי =====================
   HashSet<string>? _installed;
   readonly HashSet<string> _toRemove = new();
+  List<InstalledApp>? _programs;
+  readonly HashSet<string> _progToRemove = new();
+  volatile bool _stopRequested;
+
+  static Brush LevelBrush(int level) => level switch { 2 => Warn, 1 => Rgb(180, 83, 9), 0 => Muted, _ => Muted };
 
   UIElement PageDebloat()
   {
     var sp = new StackPanel();
     sp.Children.Add(H1("ניקוי Windows"));
-    sp.Children.Add(Para("הסרת כלים מיותרים ומסכני חסימה: דפדפן, נגני מדיה, שליטה מרחוק, מכונות וירטואליות ועוד. ההסרה מיידית ולכל המשתמשים. גם מה שלא יוסר ייחסם ממילא ברשימה הלבנה – אבל עדיף שלא יהיה במחשב בכלל."));
+    sp.Children.Add(Para("הסרת כלים מיותרים ומסכני חסימה: דפדפנים, נגני מדיה, שליטה מרחוק, מכונות וירטואליות ועוד. ההסרה מיידית ולכל המשתמשים. גם מה שלא יוסר ייחסם ממילא ברשימה הלבנה – אבל עדיף שלא יהיה במחשב בכלל."));
+    sp.Children.Add(Card(
+      Para("איך זה עובד: מתג דולק = מסומן להסרה. סימון לא מסיר כלום – ההסרה מתבצעת רק בלחיצה על הכפתור האדום \"הסר התקנה של כל המסומנים\", אחרי אישור.", Ink),
+      Small("רכיבי Windows מוסרים בשקט ב-PowerShell (Remove-AppxPackage, DISM) – בלי חלונות. תוכנות רגילות מוסרות במסיר השקט שלהן אם יש (MSI: msiexec /x /qn). תוכנה שאין לה מסיר שקט תפתח את אשף ההסרה שלה – צריך להשלים אותו."),
+      Small("באמצע הסרה אפשר ללחוץ \"עצור\" בסרגל העליון: הפריט הנוכחי יסתיים, והשאר לא יוסרו.")));
+
     sp.Children.Add(Row(
       Btn(_installed == null ? "סרוק מה מותקן" : "סרוק שוב", async () =>
       {
-        HashSet<string>? r = null;
-        await Busy("סורק רכיבים מותקנים (עד דקה)…", () => Task.Run(() => r = Debloat.Scan()));
-        _installed = r; _toRemove.Clear();
+        HashSet<string>? r = null; List<InstalledApp>? progs = null;
+        await Busy("סורק רכיבים ותוכנות מותקנים (עד דקה)…", () => Task.Run(() => { r = Debloat.Scan(); progs = InstalledPrograms.Scan(UsersList); }));
+        _installed = r; _programs = progs; _toRemove.Clear(); _progToRemove.Clear();
         foreach (var it in Debloat.Items.Where(i => i.Recommended && (_installed?.Contains(i.Id) ?? false))) _toRemove.Add(it.Id);
+        foreach (var a in (_programs ?? new()).Where(a => a.Risk == 2)) _progToRemove.Add(a.Key);
         Refresh();
       }, true),
-      Btn("הסר את המסומנים", async () =>
+      Btn("סמן את המומלצים", () =>
       {
-        if (_installed == null || _toRemove.Count == 0) { Say("סרוק קודם וסמן מה להסיר."); return; }
-        var items = Debloat.Items.Where(i => _toRemove.Contains(i.Id)).ToList();
-        if (!Confirm("להסיר עכשיו את הרכיבים הבאים?\n\n" + string.Join("\n", items.Select(i => "• " + i.Title)) + "\n\nחלק מההסרות דורשות הפעלה מחדש.")) return;
-        var errs = new List<string>();
-        await Busy("מסיר…", () => Task.Run(() =>
-        {
-          int n = 0;
-          foreach (var it in items)
-          {
-            n++;
-            Dispatcher.Invoke(() => SetStatus($"⏳ מסיר ({n}/{items.Count}): {it.Title}"));
-            var r = Debloat.Remove(it);
-            if (!string.IsNullOrWhiteSpace(r.Output) && r.Output.Contains("Exception", StringComparison.OrdinalIgnoreCase)) errs.Add(it.Title + ": " + Shell.Trunc(r.Output.Trim(), 200));
-          }
-          _installed = Debloat.Scan();
-        }));
-        _toRemove.Clear();
+        if (_installed == null) { Say("סרוק קודם."); return; }
+        foreach (var it in Debloat.Items.Where(i => i.Level >= 1 && _installed.Contains(i.Id))) _toRemove.Add(it.Id);
+        foreach (var a in (_programs ?? new()).Where(a => a.Risk >= 1)) _progToRemove.Add(a.Key);
         Refresh();
-        var left = items.Where(i => _installed?.Contains(i.Id) ?? false).Select(i => i.Title).ToList();
-        Say("ההסרה הסתיימה." + (left.Count > 0 ? "\n\nעדיין מותקנים (ייתכן שצריך הפעלה מחדש, או שהמערכת מונעת הסרה):\n" + string.Join("\n", left) : "") +
-          (errs.Count > 0 ? "\n\nהודעות:\n" + string.Join("\n", errs) : ""));
-      })));
+      }, glyph: "\uE73E"),
+      Btn("נקה את כל הסימונים", () => { _toRemove.Clear(); _progToRemove.Clear(); Refresh(); }, glyph: "\uE894")));
 
-    var card = Card(H2(_installed == null ? "רכיבים (לחץ \"סרוק\" כדי לראות מה מותקן)" : "רכיבים – מתג דולק = יוסר", "\uE74C"));
-    var inner = (StackPanel)card.Child;
-    foreach (var it in Debloat.Items)
+    int marked = _toRemove.Count + _progToRemove.Count;
+    var danger = Btn($"הסר התקנה של כל המסומנים ({marked})", async () => await RemoveMarked(), true, "\uE74D");
+    danger.Background = Warn;
+    danger.IsEnabled = marked > 0;
+    sp.Children.Add(Row(danger));
+
+    foreach (var cat in Debloat.Categories)
     {
-      var id = it.Id;
-      bool? inst = _installed == null ? null : _installed.Contains(id);
-      var state = inst == null ? "" : inst.Value ? "  — מותקן" : "  — לא קיים ✓";
-      var desc = string.IsNullOrEmpty(it.Desc) ? null : it.Desc;
-      inner.Children.Add(Toggle(it.Title + state, desc, _toRemove.Contains(id), on => { if (on) _toRemove.Add(id); else _toRemove.Remove(id); }, inst == true, dirty: false, warn: it.Warning));
+      var items = Debloat.Items.Where(i => i.Category == cat).OrderByDescending(i => i.Level).ToList();
+      if (items.Count == 0) continue;
+      var card = Card(H2(cat, cat == "תוכנות מובנות" ? "\uE7B8" : cat == "אפליקציות של Windows" ? "\uE74C" : "\uE90F"));
+      var inner = (StackPanel)card.Child;
+      if (_installed == null) inner.Children.Add(Small("לחץ \"סרוק מה מותקן\" כדי לראות מה קיים במחשב."));
+      foreach (var it in items)
+      {
+        var id = it.Id;
+        bool? inst = _installed == null ? null : _installed.Contains(id);
+        if (inst == false) continue;
+        var row = (StackPanel)Toggle(it.Title, (string.IsNullOrEmpty(it.Desc) ? "" : it.Desc), _toRemove.Contains(id),
+          on => { if (on) _toRemove.Add(id); else _toRemove.Remove(id); Refresh(); }, inst == true, dirty: false, warn: it.Warning);
+        var tag = Small("● " + it.LevelText, LevelBrush(it.Level)); tag.Margin = new Thickness(52, 0, 0, 2); tag.FontWeight = FontWeights.SemiBold;
+        row.Children.Insert(1, tag);
+        inner.Children.Add(row);
+      }
+      if (_installed != null)
+      {
+        var gone = items.Where(i => !_installed.Contains(i.Id)).Select(i => i.Title).ToList();
+        if (gone.Count > 0) inner.Children.Add(Small("לא קיימים במחשב ✓: " + string.Join(", ", gone), Good));
+      }
+      sp.Children.Add(card);
     }
-    sp.Children.Add(card);
-    sp.Children.Add(Card(Small("OneDrive ותוכנות שמותקנות בתוך פרופיל המשתמש לא מוסרות כאן – הן לא ברשימה הלבנה ולכן לא ירוצו.")));
+
+    // ----- תוכנות רגילות -----
+    var pc = Card(H2("תוכנות שהותקנו במחשב", "\uE71D"),
+      Small("כאן מוצגות גם תוכנות שהותקנו במחשב ולא רק רכיבי Windows. אם הותקנה תוכנה שעלולה להיות בעייתית (למשל מי שהתקין לעצמו כרום, AnyDesk או VLC) – מומלץ להסיר אותה. גם אם לא תוסר, במצב מחמיר היא לא ברשימה הלבנה ולא תרוץ בחשבון היעד."),
+      Row(Btn("הורדת Revo Uninstaller (הסרה יסודית, כולל שאריות)", () => OpenUrl("https://www.revouninstaller.com/revo-uninstaller-free-download/"), glyph: "\uE896")));
+    var psp = (StackPanel)pc.Child;
+    if (_programs == null) psp.Children.Add(Small("לחץ \"סרוק מה מותקן\" כדי לראות את התוכנות."));
+    else
+    {
+      foreach (var grp in _programs.GroupBy(a => a.Risk).OrderByDescending(g => g.Key))
+      {
+        var head = grp.Key switch { 2 => "חובה להסיר – פרצה בחסימה", 1 => "מומלץ להסיר", _ => "שאר התוכנות (לבחירתך)" };
+        var h = Para(head + $" ({grp.Count()})", LevelBrush(grp.Key == 0 ? -1 : grp.Key), 14); h.FontWeight = FontWeights.SemiBold; h.Margin = new Thickness(0, 10, 0, 2);
+        psp.Children.Add(h);
+        foreach (var a in grp)
+        {
+          var key = a.Key;
+          var desc = string.Join(" · ", new[] { a.Publisher, a.Version, a.Owner.Length > 0 ? "מותקנת רק לחשבון " + a.Owner : "", a.RiskWhy, a.Quiet.Length == 0 && !a.Uninstall.Contains("msiexec", StringComparison.OrdinalIgnoreCase) ? "תיפתח אשף הסרה" : "" }.Where(x => x.Length > 0));
+          psp.Children.Add(Toggle(a.Name, desc, _progToRemove.Contains(key), on => { if (on) _progToRemove.Add(key); else _progToRemove.Remove(key); Refresh(); }, dirty: false));
+        }
+      }
+    }
+    sp.Children.Add(pc);
     return sp;
+  }
+
+  async Task RemoveMarked()
+  {
+    if (_installed == null || (_toRemove.Count == 0 && _progToRemove.Count == 0)) { Say("סרוק קודם וסמן מה להסיר."); return; }
+    var items = Debloat.Items.Where(i => _toRemove.Contains(i.Id)).ToList();
+    var progs = (_programs ?? new()).Where(a => _progToRemove.Contains(a.Key)).ToList();
+    if (!Confirm("להסיר עכשיו את ההתקנה של:\n\n" + string.Join("\n", items.Select(i => "• " + i.Title).Concat(progs.Select(a => "• " + a.Name))) +
+      "\n\nזו הסרה אמיתית מהמחשב. חלק מההסרות דורשות הפעלה מחדש.")) return;
+    var errs = new List<string>();
+    var done = new List<string>();
+    _stopRequested = false;
+    await Busy("מסיר…", () => Task.Run(() =>
+    {
+      int n = 0, total = items.Count + progs.Count;
+      foreach (var it in items)
+      {
+        if (_stopRequested) break;
+        n++;
+        Dispatcher.Invoke(() => SetStatus($"⏳ מסיר ({n}/{total}): {it.Title}"));
+        var r = Debloat.Remove(it);
+        done.Add(it.Title);
+        if (!string.IsNullOrWhiteSpace(r.Output) && r.Output.Contains("Exception", StringComparison.OrdinalIgnoreCase)) errs.Add(it.Title + ": " + Shell.Trunc(r.Output.Trim(), 200));
+      }
+      foreach (var a in progs)
+      {
+        if (_stopRequested) break;
+        n++;
+        Dispatcher.Invoke(() => SetStatus($"⏳ מסיר ({n}/{total}): {a.Name}"));
+        var r = InstalledPrograms.Remove(a);
+        done.Add(a.Name);
+        if (r.Exit != 0 && r.Exit != 3010 && r.Exit != 1605) errs.Add($"{a.Name}: קוד יציאה {r.Exit}");
+      }
+      Dispatcher.Invoke(() => SetStatus("⏳ בודק מה נשאר…"));
+      _installed = Debloat.Scan();
+      _programs = InstalledPrograms.Scan(UsersList);
+    }), () => _stopRequested = true);
+    _toRemove.Clear(); _progToRemove.Clear();
+
+    // סנכרון עם הרשימה הלבנה: תוכנה שהוסרה – ההיתר שלה כבר לא נחוץ
+    var removedDirs = progs.Where(a => !(_programs ?? new()).Any(x => x.Name == a.Name && x.Owner == a.Owner)).Select(a => a.Dir).Where(d => d.Length > 3).ToList();
+    var stale = Cfg.Allowed.Where(e => !e.IsPublisher && removedDirs.Any(d => e.Path.StartsWith(d, StringComparison.OrdinalIgnoreCase))).ToList();
+    foreach (var e in stale) Cfg.Allowed.Remove(e);
+    if (stale.Count > 0) MarkDirty();
+
+    Refresh();
+    var leftW = items.Where(i => _installed?.Contains(i.Id) ?? false).Select(i => i.Title);
+    var leftP = progs.Where(a => (_programs ?? new()).Any(x => x.Name == a.Name && x.Owner == a.Owner)).Select(a => a.Name);
+    var left = leftW.Concat(leftP).ToList();
+    var skipped = items.Select(i => i.Title).Concat(progs.Select(a => a.Name)).Except(done).ToList();
+    Say((_stopRequested ? "ההסרה נעצרה." : "ההסרה הסתיימה.") +
+      (skipped.Count > 0 ? "\n\nלא הוסרו (נעצר לפני שהגיע אליהם):\n" + string.Join("\n", skipped) : "") +
+      (left.Count > 0 ? "\n\nעדיין מותקנים (ייתכן שצריך הפעלה מחדש, שאשף ההסרה בוטל, או שהמערכת מונעת הסרה):\n" + string.Join("\n", left) : "") +
+      (stale.Count > 0 ? $"\n\nהוסרו גם {stale.Count} היתרים מלשונית \"תוכנות מורשות\" של תוכנות שהוסרו (לחץ \"החל שינויים\")." : "") +
+      (errs.Count > 0 ? "\n\nהודעות:\n" + string.Join("\n", errs) : ""));
+  }
+
+  internal static void OpenUrl(string url)
+  {
+    try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
+    catch (Exception ex) { Say("לא הצלחתי לפתוח את הקישור: " + ex.Message + "\n\n" + url); }
   }
 
   // ===================== 5. תוכנות מורשות =====================

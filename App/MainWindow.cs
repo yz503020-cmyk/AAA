@@ -13,6 +13,8 @@ public partial class MainWindow : Window
   readonly ContentControl _host = new();
   readonly TextBlock _status = new() { FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
   readonly Button _apply;
+  readonly Button _stop;
+  Action? _cancel;
   bool _dirty;
   bool _busy;
   bool _adminWarned;
@@ -61,8 +63,12 @@ public partial class MainWindow : Window
     // ----- סרגל עליון -----
     _apply = Soft("החל שינויים", "", async () => await ApplyAll());
     Theme.Tipped(_apply, "מחיל על המחשב את כל החסימות וההגדרות שבחרת. יש ללחוץ עליו אחרי שינוי.");
+    _stop = Soft("עצור", "\uE71A", () => { _cancel?.Invoke(); _stop!.IsEnabled = false; SetStatus("⏳ עוצר אחרי הפריט הנוכחי…"); });
+    _stop.Visibility = Visibility.Collapsed;
+    Theme.Tipped(_stop, "עוצר את הפעולה הנוכחית: מה שכבר התחיל יסתיים, ושאר הפריטים לא יבוצעו.");
     var top = new StackPanel { Orientation = Orientation.Horizontal, Background = Brushes.White };
     top.Children.Add(_apply);
+    top.Children.Add(_stop);
     top.Children.Add(_status);
     foreach (FrameworkElement ch in top.Children) { ch.Margin = new Thickness(8, 10, 0, 10); ch.VerticalAlignment = VerticalAlignment.Center; }
     var topBar = new Border { Child = top, Background = Brushes.White, BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, 1) };
@@ -259,15 +265,17 @@ public partial class MainWindow : Window
   };
 
   /// <summary>מריץ פעולה ארוכה ברקע ומציג סטטוס</summary>
-  internal async Task Busy(string what, Func<Task> work)
+  internal async Task Busy(string what, Func<Task> work, Action? cancel = null)
   {
     if (_busy) { Dialogs.Say("פעולה אחרת עדיין רצה."); return; }
     _busy = true; _apply.IsEnabled = false;
+    _cancel = cancel;
+    if (cancel != null) { _stop.IsEnabled = true; _stop.Visibility = Visibility.Visible; }
     SetStatus("⏳ " + what);
     System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
     try { await work(); }
     catch (Exception ex) { Log.Write(what + ": " + ex); Dialogs.Say("שגיאה: " + ex.Message, warn: true); }
-    finally { System.Windows.Input.Mouse.OverrideCursor = null; _busy = false; _apply.IsEnabled = true; SetStatus(null); }
+    finally { System.Windows.Input.Mouse.OverrideCursor = null; _busy = false; _apply.IsEnabled = true; _cancel = null; _stop.Visibility = Visibility.Collapsed; SetStatus(null); }
   }
 
   internal static bool Confirm(string text) => Dialogs.Say(text, yesNo: true, warn: true);
