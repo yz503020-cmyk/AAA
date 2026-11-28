@@ -30,6 +30,9 @@ static class Whitelist
     @"%OSDRIVE%\ProgramData\Microsoft\Windows Defender\Platform\*",
   };
 
+  /// <summary>ממשק הניהול של AAA (נחסם לחשבון היעד כשבוחרים "AAA מחוץ לרשימה הלבנה")</summary>
+  public const string SelfExe = @"%PROGRAMFILES%\AAA\AAA.exe";
+
   static string Sys(string exe) => $@"%SYSTEM32%\{exe}";
   static string Wow(string exe) => $@"%WINDIR%\SysWOW64\{exe}";
 
@@ -146,6 +149,7 @@ static class Whitelist
     foreach (var e in WindowsWritableExceptions) c.WinExceptions.AddRange(ExpandPattern(e));
     foreach (var t in DenyTools.Where(t => cfg.DenyTools.Contains(t.Id)))
       foreach (var p in t.Paths) c.Deny.AddRange(ExpandPattern(p));
+    if (cfg.SelfMode == 2) c.Deny.AddRange(ExpandPattern(SelfExe));
     if (cfg.AllowProgramFiles)
     {
       c.PfRoots.AddRange(ExpandPattern(@"%PROGRAMFILES%\").Select(r => r.TrimEnd('\\') + "\\"));

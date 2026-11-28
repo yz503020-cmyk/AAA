@@ -56,6 +56,28 @@ static class Watchdog
     public HashSet<string> Targets = new(StringComparer.OrdinalIgnoreCase);
     public DateTime CfgStamp;
     public readonly Dictionary<(int pid, long start), bool> Seen = new();
+    public string? UsbFirst;
+  }
+
+  /// <summary>
+  /// USB אחד בכל פעם: הכונן הנשלף הראשון שחובר נשאר; לכל כונן / מחיצה נוספים מוסרת אות הכונן (mountvol /D),
+  /// כך שאי אפשר להעתיק ישירות מדיסק-און-קי לדיסק-און-קי. ניתוק וחיבור מחדש מחזירים את האות.
+  /// </summary>
+  static void UsbOne(State st)
+  {
+    try
+    {
+      var rem = DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Removable && d.IsReady).Select(d => d.Name.Substring(0, 2).ToUpperInvariant()).ToList();
+      if (st.UsbFirst != null && !rem.Contains(st.UsbFirst)) st.UsbFirst = null;
+      if (rem.Count == 0) return;
+      st.UsbFirst ??= rem[0];
+      foreach (var d in rem.Where(d => d != st.UsbFirst))
+      {
+        Shell.Exe("mountvol.exe", d + "\\ /D");
+        Log.Write($"USB one-at-a-time: removed letter {d} (keeping {st.UsbFirst})");
+      }
+    }
+    catch (Exception ex) { Log.Write("UsbOne: " + ex.Message); }
   }
 
   public static void Loop(CancellationToken ct)
@@ -67,8 +89,10 @@ static class Watchdog
     {
       try
       {
-        if (tick++ % 10 == 0) Reload(st);
+        int t = tick++;
+        if (t % 10 == 0) Reload(st);
         if (st.Cfg.WatchdogEnabled && st.Targets.Count > 0) Scan(st);
+        if (t % 8 == 0 && st.Cfg.UsbOneAtATime) UsbOne(st);
       }
       catch (Exception ex) { Log.Write("Watchdog loop: " + ex.Message); }
       ct.WaitHandle.WaitOne(250);

@@ -21,6 +21,22 @@ static class Program
       return 0;
     }
 
+    // הסוכן של חשבון היעד (סימן מים) – רץ בהרשאות המשתמש הרגיל, ולעולם לא פותח את ממשק הניהול
+    if (Agent.IsAgentExe() || args.Any(a => a.Equals("--agent", StringComparison.OrdinalIgnoreCase)))
+      return Agent.Run();
+
+    // ממשק הניהול דורש הרשאות מנהל (הקובץ עצמו לא דורש – כדי שהסוכן ירוץ גם אצל משתמש רגיל)
+    if (!Elevation.IsAdmin())
+    {
+      try
+      {
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!)
+          { UseShellExecute = true, Verb = "runas", Arguments = string.Join(" ", args.Select(a => "\"" + a + "\"")) });
+      }
+      catch (Exception ex) { Log.Write("Elevation declined: " + ex.Message); }
+      return 0;
+    }
+
     // התקנה עצמית ל-Program Files\AAA (תמיד מותרת) והפעלה משם
     if (Install.EnsureInstalledAndRelaunch(args)) return 0;
 
@@ -33,6 +49,11 @@ static class Program
     };
     Theme.Apply(app);
     AppPaths.EnsureRoot();
-    return app.Run(new MainWindow());
+    app.ShutdownMode = ShutdownMode.OnExplicitShutdown; // חלון הסיסמה לא ייחשב לחלון הראשי
+    if (!SelfLock.CheckOnStart()) return 0;
+    app.ShutdownMode = ShutdownMode.OnMainWindowClose;
+    var main = new MainWindow();
+    app.MainWindow = main;
+    return app.Run(main);
   }
 }

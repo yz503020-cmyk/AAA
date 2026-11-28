@@ -319,6 +319,16 @@ public partial class MainWindow : Window
     }
     if (!Install.IsRunningInstalled() && Cfg.TargetSids.Contains(Users.CurrentSid()))
     { Say($"החשבון שלך מסומן כחשבון יעד, אבל התוכנה לא רצה מתיקיית ההתקנה ({Install.Exe}). סגור ופתח אותה משם, ואז החל שוב."); return; }
+    if (Cfg.SelfMode == 2 && Config.Load().SelfMode != 2)
+    {
+      bool meTarget = Cfg.TargetSids.Contains(Users.CurrentSid());
+      bool otherAdmin = UsersList.Any(u => u.IsAdmin && !Cfg.TargetSids.Contains(u.Sid));
+      if (!Confirm("בחרת ש-AAA תהיה מחוץ לרשימה הלבנה של חשבונות היעד: בחשבונות האלה אי אפשר יהיה לפתוח אותה." +
+        (meTarget ? "\n\n⚠ זה כולל את החשבון שאתה מחובר אליו עכשיו – אחרי ההחלה לא תוכל לפתוח את AAA מכאן." : "") +
+        (otherAdmin ? "\n\nניהול – רק מחשבון מנהל שאינו חשבון יעד." : "\n\n⚠ אין במחשב חשבון מנהל אחר שאינו חשבון יעד. הדרך היחידה לבטל אחר כך תהיה איפוס המחשב.") +
+        "\n\nלהמשיך?")) return;
+      if ((meTarget || !otherAdmin) && !Confirm("בטוח? זו נעילה שקשה מאוד לבטל.")) return;
+    }
     if (Cfg.AppLockerEnabled && !Cfg.AppLockerAuditOnly && !Cfg.AllowProgramFiles && Cfg.Allowed.Count == 0)
       if (!Confirm("AppLocker במצב אכיפה בלי שום תוכנה מורשית: משתמש היעד יוכל להריץ רק את Windows עצמו. להמשיך?")) return;
 
@@ -335,8 +345,9 @@ public partial class MainWindow : Window
       if (Cfg.AppLockerEnabled) msgs.Add(AppLocker.Apply(Cfg).msg);
       else if (Cfg.AppLockerApplied) msgs.Add(AppLocker.Clear(Cfg).msg);
       Cfg.Save();
-      if (Cfg.WatchdogEnabled) msgs.Add(Watchdog.Install());
+      if (Cfg.WatchdogEnabled || Cfg.UsbOneAtATime) msgs.Add(Watchdog.Install());
       else if (Watchdog.IsInstalled()) msgs.Add(Watchdog.Uninstall());
+      msgs.Add(Agent.Sync(Cfg));
       Cfg.Save();
     }));
     _dirty = false;

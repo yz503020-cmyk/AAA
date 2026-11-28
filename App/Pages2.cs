@@ -281,12 +281,20 @@ public partial class MainWindow
     var sp = new StackPanel();
     sp.Children.Add(H1("ביטול כל החסימות"));
     sp.Children.Add(Card(
-      Para("מחזיר את המחשב למצב שלפני התוכנה: כל ערכי המדיניות חוזרים לערכם המקורי, כללי AppLocker נמחקים ושירות הוואצ'דוג מוסר. רשימת התוכנות המורשות נשמרת (לשימוש חוזר)."),
+      Para("מחזיר את המחשב למצב שלפני התוכנה: כל ערכי המדיניות חוזרים לערכם המקורי, כללי AppLocker נמחקים ושירות AppIDSvc חוזר למצבו, שירות הוואצ'דוג מוסר, סימן המים ונעילות שולחן העבודה מוסרים. רשימת התוכנות המורשות נשמרת (לשימוש חוזר)."),
       Small("רכיבים שהוסרו בלשונית \"ניקוי\" לא חוזרים אוטומטית."),
       Btn("בטל את כל החסימות עכשיו", async () =>
       {
         if (!Confirm("לבטל את כל החסימות עכשיו?")) return;
         Cfg.Policies.Clear(); Cfg.AppLockerEnabled = false; Cfg.WatchdogEnabled = false;
+        Cfg.UsbOneAtATime = false; Cfg.Watermark = false; Cfg.SelfMode = 0;
+        foreach (var u in UsersList.Where(u => u.HasProfile))
+        {
+          if (Cfg.DesktopLocked.Contains(u.Sid)) UserFiles.LockCreate(u, new[] { UserFiles.Desktop(u) }, false);
+          if (Cfg.ProfileLocked.Contains(u.Sid)) UserFiles.LockCreate(u, UserFiles.PersonalFolders(u), false);
+          if (UserFiles.IsProtected(u)) UserFiles.Protect(u, false);
+        }
+        Cfg.DesktopLocked.Clear(); Cfg.ProfileLocked.Clear();
         await ApplyAll();
         if (Recovery.WinReState() == Recovery.ReState.Disabled && Confirm("להפעיל מחדש גם את סביבת השחזור (WinRE)?"))
         {

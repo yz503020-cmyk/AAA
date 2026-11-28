@@ -215,6 +215,10 @@ public class Config
   public string WatermarkText { get; set; } = "מחשב מוגן";
   /// <summary>חשבונות שבהם שולחן העבודה נעול לכתיבה</summary>
   public List<string> DesktopLocked { get; set; } = new();
+  /// <summary>חשבונות שבהם כל התיקיות האישיות נעולות ליצירת קבצים חדשים</summary>
+  public List<string> ProfileLocked { get; set; } = new();
+  /// <summary>תוכן המסמך "פרטי הטכנאי" שמושאר בחשבון היעד</summary>
+  public string TechInfo { get; set; } = "שם הטכנאי: \nטלפון: \nמייל: \nשעות זמינות: \n\nהמחשב הזה נעול כך שירוצו בו רק התוכנות שאושרו. לבקשת תוכנה נוספת או לתקלה – פנו אליי.";
   public bool WinReDisabledByUs { get; set; }
   public bool BcdRecoveryDisabledByUs { get; set; }
 
@@ -237,6 +241,20 @@ public class Config
     var tmp = AppPaths.ConfigFile + ".tmp";
     File.WriteAllText(tmp, JsonSerializer.Serialize(this, Opts), Encoding.UTF8);
     File.Move(tmp, AppPaths.ConfigFile, true);
+  }
+
+  /// <summary>ייצוא: ההגדרות בלבד, בלי גיבויי הרישום ובלי מצב ההחלה במחשב הזה</summary>
+  public string ExportJson()
+  {
+    var c = Clone();
+    c.Backups = new(); c.AppLockerApplied = false; c.AppIdSvcOrigStart = null; c.WinReDisabledByUs = false; c.BcdRecoveryDisabledByUs = false;
+    c.DesktopLocked = new(); c.ProfileLocked = new();
+    return JsonSerializer.Serialize(c, Opts);
+  }
+
+  public static Config? FromJson(string json)
+  {
+    try { return JsonSerializer.Deserialize<Config>(json, Opts); } catch { return null; }
   }
 
   public Config Clone() => JsonSerializer.Deserialize<Config>(JsonSerializer.Serialize(this, Opts), Opts)!;

@@ -79,6 +79,9 @@ static class AppLocker
       sb.Append(ExePublisherRule("AAA: " + a.Product + " (" + Path.GetFileName(a.Path) + ")", Everyone, a.Publisher, a.Product));
     foreach (var sid in targets)
       foreach (var p in deny) sb.Append(PathRule("AAA חסום: " + p, sid, "Deny", p));
+    // AAA עצמה מחוץ לרשימה הלבנה של חשבון היעד (הסוכן AAAAgent.exe נשאר מותר)
+    if (cfg.SelfMode == 2)
+      foreach (var sid in targets) sb.Append(PathRule("AAA חסום: ממשק הניהול", sid, "Deny", Whitelist.SelfExe));
     sb.Append("</RuleCollection>");
 
     // ---- קובצי התקנה (MSI) – רק מנהלים ----

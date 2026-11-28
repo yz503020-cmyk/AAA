@@ -98,6 +98,31 @@ static class Dialogs
     return res;
   }
 
+  /// <summary>חלון הקלדת סיסמה. מחזיר null בביטול</summary>
+  public static string? AskPassword(string text)
+  {
+    var w = new Window
+    {
+      Title = AppName, SizeToContent = SizeToContent.WidthAndHeight, WindowStartupLocation = WindowStartupLocation.CenterScreen,
+      FlowDirection = FlowDirection.RightToLeft, ResizeMode = ResizeMode.NoResize, Topmost = true,
+      Background = new SolidColorBrush(Color.FromRgb(248, 250, 252)), FontFamily = new FontFamily("Segoe UI"), FontSize = 14,
+    };
+    var sp = new StackPanel { Margin = new Thickness(16), MinWidth = 300 };
+    sp.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+    var pb = new PasswordBox { FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(0, 0, 0, 10) };
+    sp.Children.Add(pb);
+    string? res = null;
+    var ok = new Button { Content = "אישור", IsDefault = true, Style = Theme.AccentButton(), Margin = new Thickness(0, 0, 0, 6) };
+    ok.Click += (_, _) => { res = pb.Password; w.Close(); };
+    var cancel = new Button { Content = "ביטול", IsCancel = true, Style = Theme.Soft(typeof(Button)) };
+    cancel.Click += (_, _) => w.Close();
+    sp.Children.Add(ok); sp.Children.Add(cancel);
+    w.Content = sp;
+    w.Loaded += (_, _) => pb.Focus();
+    w.ShowDialog();
+    return res;
+  }
+
   /// <summary>בורר מקטעים (במקום כפתורי רדיו)</summary>
   public static UIElement Segment(string[] labels, int sel, Action<int> changed)
   {
