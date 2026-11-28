@@ -187,6 +187,7 @@ public partial class MainWindow
     foreach (var (text, rev) in changes)
     {
       var cb = new CheckBox { Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 540 }, IsChecked = true, Margin = new Thickness(0, 3, 0, 3) };
+      Theme.Tipped(cb, "מסומן = השינוי הזה יבוטל.");
       boxes.Add((cb, rev)); list.Children.Add(cb);
     }
     sp.Children.Add(new ScrollViewer { Content = list, MaxHeight = 420, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });

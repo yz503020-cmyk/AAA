@@ -32,12 +32,13 @@ public partial class MainWindow
     else
     {
       var uu = u;
-      fsp.Children.Add(Dialogs.Segment(users.Select(x => x.Name).ToArray(), _extrasUser, k => { _extrasUser = k; Refresh(); }));
+      fsp.Children.Add(Dialogs.Segment(users.Select(x => x.Name).ToArray(), _extrasUser, k => { _extrasUser = k; Refresh(); }, "בוחרים לאיזה חשבון שייכות ההגדרות שבדף."));
       var folder = UserFiles.TechFolder(uu);
       fsp.Children.Add(Small($"הקבצים נשמרים בתיקייה \"{UserFiles.FolderName}\" על שולחן העבודה של {uu.Name}:"));
       fsp.Children.Add(PathText(folder));
       fsp.Children.Add(Para("פרטי הטכנאי (נשמר כמסמך \"פרטי הטכנאי.txt\"):", Ink, 13));
-      var tb = new TextBox { Text = Cfg.TechInfo, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 110, Margin = new Thickness(0, 2, 0, 6) };
+      var tb = Theme.Tipped(new TextBox { Text = Cfg.TechInfo, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 110, Margin = new Thickness(0, 2, 0, 6) },
+        "כאן כותבים את פרטי הטכנאי שיישמרו למשתמש.");
       tb.LostFocus += (_, _) => { if (tb.Text != Cfg.TechInfo) SaveImmediateFlags(c => c.TechInfo = tb.Text); };
       fsp.Children.Add(tb);
       fsp.Children.Add(Row(
@@ -64,7 +65,7 @@ public partial class MainWindow
         }
       bool prot = UserFiles.IsProtected(uu);
       fsp.Children.Add(Toggle("נעל את הקבצים מפני מחיקה, שינוי והעברה", "המשתמש יוכל לפתוח ולקרוא אותם בלבד. חל מיד (לא מחכה ל\"החל שינויים\"). שאר הקבצים שלו על שולחן העבודה לא מושפעים.", prot,
-        on => { Say(UserFiles.Protect(uu, on)); Refresh(); }, dirty: false));
+        on => { Say(UserFiles.Protect(uu, on)); Refresh(); }, dirty: false, tip: "המשתמש יוכל רק לפתוח את הקבצים, לא למחוק או לשנות. פועל מיד."));
     }
     sp.Children.Add(files);
 
@@ -81,13 +82,14 @@ public partial class MainWindow
         Say(UserFiles.LockCreate(uu, new[] { UserFiles.Desktop(uu) }, on));
         SaveImmediateFlags(c => { c.DesktopLocked.Remove(uu.Sid); if (on) c.DesktopLocked.Add(uu.Sid); });
         Refresh();
-      }, dirty: false));
+      }, dirty: false, tip: "המשתמש לא יוכל ליצור קבצים חדשים על שולחן העבודה. פועל מיד."));
       wsp.Children.Add(Toggle($"חסום יצירת קבצים בכל התיקיות האישיות של {uu.Name}", "שולחן העבודה, מסמכים, הורדות, תמונות, מוזיקה, וידאו. ", pl, on =>
       {
         Say(UserFiles.LockCreate(uu, UserFiles.PersonalFolders(uu), on));
         SaveImmediateFlags(c => { c.ProfileLocked.Remove(uu.Sid); if (on) c.ProfileLocked.Add(uu.Sid); });
         Refresh();
-      }, dirty: false, warn: "וורד ותוכנות אחרות לא יוכלו לשמור מסמכים חדשים בתיקיות האלה (עריכת מסמך קיים – כן)"));
+      }, dirty: false, warn: "וורד ותוכנות אחרות לא יוכלו לשמור מסמכים חדשים בתיקיות האלה (עריכת מסמך קיים – כן)",
+        tip: "המשתמש לא יוכל ליצור קבצים חדשים בתיקיות האישיות שלו. פועל מיד."));
     }
     sp.Children.Add(wr);
 
@@ -112,12 +114,13 @@ public partial class MainWindow
     var pers = PolicyCatalog.All.First(p => p.Id == "no_personalize");
     sp.Children.Add(Card(H2("התאמה אישית", ""),
       Toggle("אל תאפשר למשתמש לשנות רקע, ערכת נושא, שורת המשימות וסמלים", "כבוי = המשתמש רשאי להתאים לעצמו את המראה (רקע, צבעים, הצמדת תוכנות). " + pers.Desc,
-        Cfg.Policies.Contains(pers.Id), on => { if (on) Cfg.Policies.Add(pers.Id); else Cfg.Policies.Remove(pers.Id); })));
+        Cfg.Policies.Contains(pers.Id), on => { if (on) Cfg.Policies.Add(pers.Id); else Cfg.Policies.Remove(pers.Id); }, tip: Tips.Policy(pers.Id))));
 
     // ----- סימן מים -----
     var wm = Card(H2("סימן מים בפינת המסך", ""),
-      Toggle("הצג סימן מים בחשבונות היעד", "טקסט שקוף בפינה הימנית התחתונה (כמו נטפרי). לא חוסם לחיצות. אפשר לכבות כאן בכל עת. נכנס לתוקף ב\"החל שינויים\" ובכניסה הבאה של המשתמש.", Cfg.Watermark, on => Cfg.Watermark = on));
-    var wmt = new TextBox { Text = Cfg.WatermarkText, Margin = new Thickness(52, 2, 0, 6), MaxWidth = 400, HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 260 };
+      Toggle("הצג סימן מים בחשבונות היעד", "טקסט שקוף בפינה הימנית התחתונה (כמו נטפרי). לא חוסם לחיצות. אפשר לכבות כאן בכל עת. נכנס לתוקף ב\"החל שינויים\" ובכניסה הבאה של המשתמש.", Cfg.Watermark, on => Cfg.Watermark = on, tip: "מציג טקסט שקוף בפינת המסך של המשתמש."));
+    var wmt = Theme.Tipped(new TextBox { Text = Cfg.WatermarkText, Margin = new Thickness(52, 2, 0, 6), MaxWidth = 400, HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 260 },
+      "הטקסט שיופיע בפינת המסך.");
     wmt.LostFocus += (_, _) => { if (wmt.Text != Cfg.WatermarkText) { Cfg.WatermarkText = wmt.Text; MarkDirty(); } };
     ((StackPanel)wm.Child).Children.Add(Small("הטקסט:"));
     ((StackPanel)wm.Child).Children.Add(wmt);
@@ -153,8 +156,8 @@ public partial class MainWindow
     if (Cfg.SelfMode == 1)
     {
       ssp.Children.Add(Para(Cfg.SelfPasswordHash.Length > 0 ? "✓ נקבעה סיסמה." : "⚠ עוד לא נקבעה סיסמה.", Cfg.SelfPasswordHash.Length > 0 ? Good : Warn, 13));
-      var p1 = new PasswordBox { FlowDirection = FlowDirection.LeftToRight, Width = 220, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 2, 0, 4) };
-      var p2 = new PasswordBox { FlowDirection = FlowDirection.LeftToRight, Width = 220, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 2, 0, 4) };
+      var p1 = Theme.Tipped(new PasswordBox { FlowDirection = FlowDirection.LeftToRight, Width = 220, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 2, 0, 4) }, "מקלידים כאן את הסיסמה החדשה.");
+      var p2 = Theme.Tipped(new PasswordBox { FlowDirection = FlowDirection.LeftToRight, Width = 220, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 2, 0, 4) }, "מקלידים שוב את אותה סיסמה.");
       ssp.Children.Add(Small("סיסמה חדשה:")); ssp.Children.Add(p1);
       ssp.Children.Add(Small("שוב:")); ssp.Children.Add(p2);
       ssp.Children.Add(Btn("שמור סיסמה", () =>

@@ -63,14 +63,14 @@ public partial class MainWindow : Window
 
     // ----- סרגל עליון -----
     _apply = Soft("החל שינויים", "", async () => await ApplyAll());
-    Theme.Tipped(_apply, "מחיל על המחשב את כל החסימות וההגדרות שבחרת. יש ללחוץ עליו אחרי שינוי.");
+    Theme.Tipped(_apply, "מבצע במחשב את כל מה שבחרת. לוחצים אחרי כל שינוי.");
     _stop = Soft("עצור", "\uE71A", () => { _cancel?.Invoke(); _stop!.IsEnabled = false; SetStatus("⏳ עוצר אחרי הפריט הנוכחי…"); });
     _stop.Visibility = Visibility.Collapsed;
-    Theme.Tipped(_stop, "עוצר את הפעולה הנוכחית: מה שכבר התחיל יסתיים, ושאר הפריטים לא יבוצעו.");
+    Theme.Tipped(_stop, "עוצר את הפעולה. מה שכבר התחיל יסתיים, והשאר לא יבוצע.");
     var top = new StackPanel { Orientation = Orientation.Horizontal, Background = Brushes.White };
     _undo = Soft("בטל שינויים שלא הוחלו", "\uE7A7", UndoDialog);
     _undo.Visibility = Visibility.Collapsed;
-    Theme.Tipped(_undo, "מחזיר את כל השינויים שעשית מאז ההחלה האחרונה, או רק את אלה שתבחר.");
+    Theme.Tipped(_undo, "מחזיר שינויים שעוד לא בוצעו במחשב – הכל או רק מה שתבחר.");
     top.Children.Add(_apply);
     top.Children.Add(_undo);
     top.Children.Add(_stop);
@@ -111,6 +111,8 @@ public partial class MainWindow : Window
       cell.MouseEnter += (_, _) => { if (_sel != k) item.Background = hoverBg; };
       cell.MouseLeave += (_, _) => Paint();
       cell.MouseLeftButtonUp += (_, _) => Select(k);
+      var tabTip = Tips.Tab(p.Title);
+      if (tabTip != null) Theme.Tipped(cell, tabTip);
       sideSp.Children.Add(cell);
     }
 
@@ -210,7 +212,7 @@ public partial class MainWindow : Window
   }
 
   /// <summary>כפתור: primary = כחול מלא; אחרת – הסגנון העדין של HGEC (רקע תכלת, מסגרת דקה)</summary>
-  internal static Button Btn(string text, Action onClick, bool primary = false, string? glyph = null)
+  internal static Button Btn(string text, Action onClick, bool primary = false, string? glyph = null, string? tip = null)
   {
     glyph ??= text.Contains("הוסף") || text.Contains("התר") ? "" : text.Contains("הסר") ? "" : text.Contains("סרוק") || text.Contains("חפש") ? "" : text.Contains("רענן") ? "" : null;
     Button b;
@@ -221,6 +223,8 @@ public partial class MainWindow : Window
     }
     else b = Soft(text, glyph, onClick);
     b.Margin = new Thickness(0, 4, 8, 4);
+    tip ??= Tips.Button(text);
+    if (tip != null) Theme.Tipped(b, tip);
     return b;
   }
 
@@ -256,10 +260,10 @@ public partial class MainWindow : Window
   }
 
   /// <summary>מתג + שורת הסבר מתחתיו</summary>
-  internal UIElement Toggle(string text, string? desc, bool isChecked, Action<bool> onChange, bool enabled = true, bool dirty = true, string? warn = null)
+  internal UIElement Toggle(string text, string? desc, bool isChecked, Action<bool> onChange, bool enabled = true, bool dirty = true, string? warn = null, string? tip = null)
   {
     var sp = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
-    sp.Children.Add(Check(text, isChecked, onChange, enabled, dirty));
+    sp.Children.Add(Check(text, isChecked, onChange, enabled, dirty, tip));
     if (!string.IsNullOrEmpty(desc)) { var d = Small(desc); d.Margin = new Thickness(52, 0, 0, 2); sp.Children.Add(d); }
     if (warn != null) { var w = Small("⚠ " + warn, Warn); w.Margin = new Thickness(52, 0, 0, 2); sp.Children.Add(w); }
     return sp;

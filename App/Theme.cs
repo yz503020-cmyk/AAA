@@ -112,6 +112,7 @@ public static class Theme
     e.ToolTip = Tip(text);
     ToolTipService.SetInitialShowDelay(e, 200);
     ToolTipService.SetShowDuration(e, 60000);
+    ToolTipService.SetShowOnDisabled(e, true);
     return e;
   }
 

@@ -44,9 +44,11 @@ static class Dialogs
     bool res = false;
     var ok = new Button { Content = yesNo ? "כן" : "אישור", IsDefault = true, Padding = new Thickness(10, 4, 10, 4), Style = Theme.AccentButton() };
     ok.Click += (_, _) => { res = true; w.Close(); };
+    Theme.Tipped(ok, yesNo ? "מאשר וממשיך." : "סוגר את ההודעה.");
     if (yesNo)
     {
       var no = new Button { Content = "לא", IsCancel = true, Padding = new Thickness(10, 4, 10, 4), Style = Theme.Soft(typeof(Button)) };
+      Theme.Tipped(no, "מבטל, בלי לעשות כלום.");
       no.Click += (_, _) => w.Close();
       var g2 = new Grid { Margin = new Thickness(0, 12, 0, 0) };
       g2.ColumnDefinitions.Add(new ColumnDefinition());
@@ -88,9 +90,11 @@ static class Dialogs
       var b = new Button { Content = new TextBlock { Text = options[i], TextWrapping = TextWrapping.Wrap }, Margin = new Thickness(0, 4, 0, 4), HorizontalContentAlignment = HorizontalAlignment.Left, Style = i == 0 ? Theme.AccentButton() : Theme.Soft(typeof(Button)) };
       if (i != 0) Theme.Tint(b, Color.FromRgb(238, 243, 252), Color.FromRgb(52, 90, 158), Color.FromRgb(206, 220, 242));
       b.Click += (_, _) => { res = k; w.Close(); };
+      var tip = Tips.Button(options[i]);
+      if (tip != null) Theme.Tipped(b, tip);
       sp.Children.Add(b);
     }
-    var cancel = new Button { Content = "ביטול", IsCancel = true, Margin = new Thickness(0, 10, 0, 0), Style = Theme.Soft(typeof(Button)) };
+    var cancel = Theme.Tipped(new Button { Content = "ביטול", IsCancel = true, Margin = new Thickness(0, 10, 0, 0), Style = Theme.Soft(typeof(Button)) }, "סוגר בלי לעשות כלום.");
     cancel.Click += (_, _) => w.Close();
     sp.Children.Add(cancel);
     w.Content = sp;
@@ -109,12 +113,12 @@ static class Dialogs
     };
     var sp = new StackPanel { Margin = new Thickness(16), MinWidth = 300 };
     sp.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
-    var pb = new PasswordBox { FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(0, 0, 0, 10) };
+    var pb = Theme.Tipped(new PasswordBox { FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(0, 0, 0, 10) }, "מקלידים כאן את הסיסמה.");
     sp.Children.Add(pb);
     string? res = null;
-    var ok = new Button { Content = "אישור", IsDefault = true, Style = Theme.AccentButton(), Margin = new Thickness(0, 0, 0, 6) };
+    var ok = Theme.Tipped(new Button { Content = "אישור", IsDefault = true, Style = Theme.AccentButton(), Margin = new Thickness(0, 0, 0, 6) }, "ממשיך עם הסיסמה שהקלדת.");
     ok.Click += (_, _) => { res = pb.Password; w.Close(); };
-    var cancel = new Button { Content = "ביטול", IsCancel = true, Style = Theme.Soft(typeof(Button)) };
+    var cancel = Theme.Tipped(new Button { Content = "ביטול", IsCancel = true, Style = Theme.Soft(typeof(Button)) }, "סוגר בלי לעשות כלום.");
     cancel.Click += (_, _) => w.Close();
     sp.Children.Add(ok); sp.Children.Add(cancel);
     w.Content = sp;
@@ -124,7 +128,7 @@ static class Dialogs
   }
 
   /// <summary>בורר מקטעים (במקום כפתורי רדיו)</summary>
-  public static UIElement Segment(string[] labels, int sel, Action<int> changed)
+  public static UIElement Segment(string[] labels, int sel, Action<int> changed, string? tip = null)
   {
     var outer = new Border
     {
@@ -147,6 +151,8 @@ static class Dialogs
       int k = i;
       var bd = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 5, 12, 5), Cursor = System.Windows.Input.Cursors.Hand, Background = Brushes.Transparent, Child = new TextBlock { Text = labels[i], FontSize = 13 } };
       bd.MouseLeftButtonUp += (_, _) => { if (sel == k) return; sel = k; Paint(); changed(k); };
+      var segTip = Tips.Segment(labels[i]) ?? tip;
+      if (segTip != null) Theme.Tipped(bd, segTip);
       items.Add(bd);
       sp.Children.Add(bd);
     }

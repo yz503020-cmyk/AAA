@@ -28,13 +28,13 @@ public partial class MainWindow
       {
         Cfg.TargetSids.Remove(sid);
         if (on) Cfg.TargetSids.Add(sid);
-      }));
+      }, tip: "דולק = החסימות יחולו על החשבון הזה."));
     }
     inner.Children.Add(Btn("רענן רשימה", () => { UsersList = Users.List(); Refresh(); }));
     sp.Children.Add(card);
     var hide = PolicyCatalog.All.First(p => p.Id == "hide_admins");
     sp.Children.Add(Card(H2("מסך הכניסה", "\uE77B"),
-      Toggle(hide.Title, hide.Desc, Cfg.Policies.Contains(hide.Id), on => { if (on) Cfg.Policies.Add(hide.Id); else Cfg.Policies.Remove(hide.Id); }, warn: hide.Warning),
+      Toggle(hide.Title, hide.Desc, Cfg.Policies.Contains(hide.Id), on => { if (on) Cfg.Policies.Add(hide.Id); else Cfg.Policies.Remove(hide.Id); }, warn: hide.Warning, tip: Tips.Policy(hide.Id)),
       Small("אותו מתג נמצא גם בלשונית \"מדיניות\" (חשבונות והרשאות). נכנס לתוקף ב\"החל שינויים\".")));
     sp.Children.Add(Card(H2("אין חשבון רגיל?", "\uE8FA"),
       Para("צור חשבון מקומי רגיל דרך הגדרות ← חשבונות ← משתמשים אחרים, או בשורת פקודה של מנהל:"),
@@ -55,8 +55,8 @@ public partial class MainWindow
       Small("• [כל המחשב] – Windows שומר את ההגדרה ברמת המחשב, ולכן היא חלה על כל החשבונות, גם עליך כמנהל (מסומן באדום). למשל: הסתרת \"החלף משתמש\", חסימת התקנות MSI למשתמש."),
       Small("חסימות של חשבון היעד נכנסות לתוקף אחרי שהוא מתנתק ומתחבר מחדש.")));
     sp.Children.Add(Row(
-      Btn("סמן את המומלצים", () => { foreach (var p in PolicyCatalog.All.Where(p => p.Recommended)) Cfg.Policies.Add(p.Id); MarkDirty(); Refresh(); }, true, "\uE73E"),
-      Btn("כבה הכל", () => { Cfg.Policies.Clear(); MarkDirty(); Refresh(); }, glyph: "\uE711")));
+      Btn("סמן את המומלצים", () => { foreach (var p in PolicyCatalog.All.Where(p => p.Recommended)) Cfg.Policies.Add(p.Id); MarkDirty(); Refresh(); }, true, "\uE73E", "מדליק את כל ההגדרות המומלצות."),
+      Btn("כבה הכל", () => { Cfg.Policies.Clear(); MarkDirty(); Refresh(); }, glyph: "\uE711", tip: "מכבה את כל ההגדרות בדף הזה.")));
     var glyphs = new Dictionary<string, string> { ["כלי מערכת"] = "\uE90F", ["התקנות"] = "\uE896", ["חשבונות והרשאות"] = "\uE77B", ["רשת"] = "\uE774", ["התקנים"] = "\uE88E", ["עדכונים"] = "\uE895" };
     foreach (var g in PolicyCatalog.Groups)
     {
@@ -68,7 +68,7 @@ public partial class MainWindow
         var scope = p.UserScoped && p.MachineScoped ? "חשבון היעד + כל המחשב" : p.UserScoped ? "חשבון היעד בלבד" : "כל המחשב";
         var warn = p.Warning ?? (p.MachineScoped ? "חל על כל המחשב – גם עליך כמנהל" : null);
         inner.Children.Add(Toggle(p.Title, $"[{scope}{(p.Recommended ? "" : " · לא מומלץ כברירת מחדל")}]  {p.Desc}", Cfg.Policies.Contains(id),
-          on => { if (on) Cfg.Policies.Add(id); else Cfg.Policies.Remove(id); }, warn: warn));
+          on => { if (on) Cfg.Policies.Add(id); else Cfg.Policies.Remove(id); }, warn: warn, tip: Tips.Policy(id)));
       }
       sp.Children.Add(card);
     }
@@ -129,7 +129,7 @@ public partial class MainWindow
       var id = it.Id;
       bool auto = id == "winre";
       bool val = auto ? re == Recovery.ReState.Disabled : Cfg.BiosChecklist.GetValueOrDefault(id);
-      lsp.Children.Add(Toggle(it.Title, it.Detail, val, on => SaveImmediateFlags(c => c.BiosChecklist[id] = on), !auto, dirty: false));
+      lsp.Children.Add(Toggle(it.Title, it.Detail, val, on => SaveImmediateFlags(c => c.BiosChecklist[id] = on), !auto, dirty: false, tip: Tips.Bios(id)));
     }
     lsp.Children.Add(Small("הסימונים כאן הם רשימת תיוג בשבילך בלבד ונשמרים מיד."));
     sp.Children.Add(list);
@@ -164,14 +164,14 @@ public partial class MainWindow
         foreach (var it in Debloat.Items.Where(i => i.Recommended && (_installed?.Contains(i.Id) ?? false))) _toRemove.Add(it.Id);
         foreach (var a in (_programs ?? new()).Where(a => a.Risk == 2)) _progToRemove.Add(a.Key);
         Refresh();
-      }, true),
+      }, true, tip: "בודק אילו רכיבים ותוכנות מותקנים במחשב."),
       Btn("סמן את המומלצים", () =>
       {
         if (_installed == null) { Say("סרוק קודם."); return; }
         foreach (var it in Debloat.Items.Where(i => i.Level >= 1 && _installed.Contains(i.Id))) _toRemove.Add(it.Id);
         foreach (var a in (_programs ?? new()).Where(a => a.Risk >= 1)) _progToRemove.Add(a.Key);
         Refresh();
-      }, glyph: "\uE73E"),
+      }, glyph: "\uE73E", tip: "מסמן להסרה את מה שמומלץ להסיר. לא מוסר כלום."),
       Btn("נקה את כל הסימונים", () => { _toRemove.Clear(); _progToRemove.Clear(); Refresh(); }, glyph: "\uE894")));
 
     int marked = _toRemove.Count + _progToRemove.Count;
@@ -193,7 +193,7 @@ public partial class MainWindow
         bool? inst = _installed == null ? null : _installed.Contains(id);
         if (inst == false) continue;
         var row = (StackPanel)Toggle(it.Title, (string.IsNullOrEmpty(it.Desc) ? "" : it.Desc), _toRemove.Contains(id),
-          on => { if (on) _toRemove.Add(id); else _toRemove.Remove(id); Refresh(); }, inst == true, dirty: false, warn: it.Warning);
+          on => { if (on) _toRemove.Add(id); else _toRemove.Remove(id); Refresh(); }, inst == true, dirty: false, warn: it.Warning, tip: Tips.Debloat(it.Title));
         var tag = Small("● " + it.LevelText, LevelBrush(it.Level)); tag.Margin = new Thickness(52, 0, 0, 2); tag.FontWeight = FontWeights.SemiBold;
         row.Children.Insert(1, tag);
         inner.Children.Add(row);
@@ -223,7 +223,7 @@ public partial class MainWindow
         {
           var key = a.Key;
           var desc = string.Join(" · ", new[] { a.Publisher, a.Version, a.Owner.Length > 0 ? "מותקנת רק לחשבון " + a.Owner : "", a.RiskWhy, a.Quiet.Length == 0 && !a.Uninstall.Contains("msiexec", StringComparison.OrdinalIgnoreCase) ? "תיפתח אשף הסרה" : "" }.Where(x => x.Length > 0));
-          psp.Children.Add(Toggle(a.Name, desc, _progToRemove.Contains(key), on => { if (on) _progToRemove.Add(key); else _progToRemove.Remove(key); Refresh(); }, dirty: false));
+          psp.Children.Add(Toggle(a.Name, desc, _progToRemove.Contains(key), on => { if (on) _progToRemove.Add(key); else _progToRemove.Remove(key); Refresh(); }, dirty: false, tip: "מסמן את התוכנה הזו להסרה. ההסרה רק בכפתור האדום."));
         }
       }
     }
@@ -339,7 +339,7 @@ public partial class MainWindow
         List<InstalledApp>? r = null;
         await Busy("סורק תוכנות מותקנות…", () => Task.Run(() => r = InstalledPrograms.Scan(UsersList)));
         _allProgs = r; _progPick.Clear(); Refresh();
-      }, true),
+      }, true, tip: "מציג את כל התוכנות שמותקנות במחשב, כדי לבחור אילו להתיר."),
       Btn("הוסף את המסומנים", () =>
       {
         if (_allProgs == null || _progPick.Count == 0) { Say("סמן קודם תוכנות ברשימה."); return; }
@@ -368,7 +368,7 @@ public partial class MainWindow
         if (inList) tags.Add("✓ כבר ברשימה");
         var desc = (dir.Length > 0 ? dir : "") + (tags.Count > 0 ? "   [" + string.Join(" · ", tags) + "]" : "");
         asp.Children.Add(Toggle(a.Name, desc, _progPick.Contains(key), on => { if (on) _progPick.Add(key); else _progPick.Remove(key); }, enabled: !inList && dir.Length > 0, dirty: false,
-          warn: a.Risk == 2 ? "תוכנה זו פותחת פרצה (" + a.RiskWhy + ")" : null));
+          warn: a.Risk == 2 ? "תוכנה זו פותחת פרצה (" + a.RiskWhy + ")" : null, tip: "מסמן את התוכנה. אחר כך לוחצים \"הוסף את המסומנים\"."));
       }
     }
     sp.Children.Add(all);
@@ -441,8 +441,8 @@ public partial class MainWindow
       }, glyph: "\uE72E"));
     lsp.Children.Add(top);
     if (writableList.Count > 0)
-      lsp.Children.Add(Theme.Info("⚠ " + writableList.Count + " מהתיקיות המותרות פתוחות לכתיבה לחשבון היעד. זו פרצה: הוא יכול להעתיק לתוכה כל תוכנה (או להחליף קובץ קיים) – והיא תרוץ, כי התיקייה מותרת.\n\n" +
-        "הפתרונות: \"נעל כתיבה\" – מונע מחשבון היעד לכתוב לתיקייה (התוכנה עצמה ממשיכה לרוץ ולקרוא). או להעביר את התוכנה ל-Program Files – תיקייה שמשתמש רגיל לא יכול לכתוב אליה מטבעה, ולכן הבעיה נעלמת שם בלי נעילה."));
+      lsp.Children.Add(Theme.Info("⚠ " + writableList.Count + " תיקיות מותרות פתוחות לכתיבה. זו פרצה: המשתמש יכול להעתיק לשם תוכנה, והיא תרוץ.\n\n" +
+        "הפתרון: \"נעל כתיבה\", או להעביר את התוכנה ל-Program Files."));
     if (Cfg.Allowed.Count == 0) lsp.Children.Add(Para(Cfg.AllowProgramFiles ? "הרשימה ריקה – מותר רק Program Files ו-Windows." : "הרשימה ריקה – רק Windows עצמו ירוץ בחשבון היעד.", Warn));
     foreach (var a in Cfg.Allowed.ToList())
     {
@@ -485,7 +485,7 @@ public partial class MainWindow
         List<(string, string)>? r = null;
         await Busy("סורק אפליקציות חנות…", () => Task.Run(() => r = StoreApps()));
         _storeApps = r; Refresh();
-      }, true));
+      }, true, tip: "מציג את אפליקציות החנות שבמחשב, כדי לבחור אילו להתיר."));
     var pksp = (StackPanel)pk.Child;
     if (_storeApps != null)
     {
@@ -497,11 +497,12 @@ public partial class MainWindow
         {
           Cfg.AllowedPackages.RemoveAll(x => x.TrimEnd('_').Equals(n, StringComparison.OrdinalIgnoreCase));
           if (on) { Cfg.AllowedPackages.Add(n + "_"); Cfg.PackagePublishers[n] = pb; }
-        }));
+        }, tip: "דולק = האפליקציה הזו מותרת."));
       }
     }
     pksp.Children.Add(Small("או ידנית – קידומות של שמות חבילות, מופרדות בפסיק:"));
-    var tb = new TextBox { Text = string.Join(", ", Cfg.AllowedPackages), FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(0, 4, 0, 4) };
+    var tb = Theme.Tipped(new TextBox { Text = string.Join(", ", Cfg.AllowedPackages), FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(0, 4, 0, 4) },
+      "אפשר להקליד כאן שמות של אפליקציות להתרה, עם פסיק ביניהן.");
     tb.LostFocus += (_, _) =>
     {
       var v = tb.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
