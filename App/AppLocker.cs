@@ -104,7 +104,11 @@ static class AppLocker
       foreach (var a in admins) sb.Append(PublisherRule("AAA: מנהל – כל האפליקציות", a, "*", "*"));
       sb.Append(PublisherRule("AAA: רכיבי Windows", Everyone, "CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington, C=US", "*"));
       foreach (var pkg in cfg.AllowedPackages)
-        sb.Append(PublisherRule("AAA: " + pkg, Everyone, "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US", pkg.TrimEnd('_')));
+      {
+        var name = pkg.TrimEnd('_');
+        var pub = cfg.PackagePublishers.GetValueOrDefault(name) ?? "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US";
+        sb.Append(PublisherRule("AAA: " + pkg, Everyone, pub, name));
+      }
     }
     sb.Append("</RuleCollection>");
 

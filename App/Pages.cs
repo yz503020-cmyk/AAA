@@ -298,14 +298,82 @@ public partial class MainWindow
   static bool InUserProfile(string p) =>
     p.StartsWith(Path.Combine(Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.Windows))!, "Users") + "\\", StringComparison.OrdinalIgnoreCase);
 
+  List<InstalledApp>? _allProgs;
+  readonly HashSet<string> _progPick = new();
+  List<(string name, string pub)>? _storeApps;
+  readonly HashSet<string> _storePick = new(StringComparer.OrdinalIgnoreCase);
+
+  /// <summary>שורה בטבלה: מסגרת עם קו מפריד, תוכן מימין וכפתורים משמאל – כך ברור לאיזו שורה כל כפתור שייך</summary>
+  static Border TableRow(UIElement main, params UIElement[] actions)
+  {
+    var g = new Grid();
+    g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+    g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+    g.Children.Add(main);
+    var act = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 420 };
+    foreach (var a in actions) act.Children.Add(a);
+    Grid.SetColumn(act, 1);
+    g.Children.Add(act);
+    return new Border { Child = g, BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(4, 8, 4, 8) };
+  }
+
   UIElement PageApps()
   {
     var sp = new StackPanel();
     sp.Children.Add(H1("תוכנות מורשות"));
     sp.Children.Add(Para(Cfg.AllowProgramFiles
       ? "מצב רגיל פעיל (לשונית \"רשימה לבנה\"): כל מה שמותקן ב-Program Files מותר ממילא. כאן מוסיפים רק תוכנות שמותקנות במקום אחר."
-      : "מצב מחמיר: רק מה שמופיע כאן (וחלקי Windows עצמו) ירוץ בחשבון היעד. לכל תוכנה מוכרת – \"חפש במחשב\" מוצא את כל התיקיות שהיא צריכה, כולל רכיבים נלווים, כדי שלא תקרוס."));
+      : "מצב מחמיר: רק מה שמופיע כאן (וחלקי Windows עצמו) ירוץ בחשבון היעד."));
+    sp.Children.Add(Card(
+      Para("שלוש דרכים להוסיף תוכנה:", Ink),
+      Small("1. \"סרוק את כל התוכנות במחשב\" – רשימה של כל מה שמותקן (למשל AnyDesk, אוצריא). מסמנים ולוחצים \"הוסף את המסומנים\". בלי לחפש נתיבים."),
+      Small("2. תוכנה מוכרת מהרשימה למטה – \"חפש במחשב\" מוצא את כל התיקיות שהיא צריכה, כולל רכיבים נלווים. אחרי החיפוש צריך ללחוץ \"הוסף\" ליד כל תיקייה (או \"הוסף את כולן\") – החיפוש לבד לא מוסיף כלום."),
+      Small("3. ידנית – \"הוסף תיקייה…\" / \"הוסף קובץ…\" בטבלה \"מה מותר כעת\".")));
 
+    // ----- סריקת כל התוכנות -----
+    var all = Card(H2("כל התוכנות שמותקנות במחשב", "\uE71D"));
+    var asp = (StackPanel)all.Child;
+    asp.Children.Add(Row(
+      Btn(_allProgs == null ? "סרוק את כל התוכנות במחשב" : "סרוק שוב", async () =>
+      {
+        List<InstalledApp>? r = null;
+        await Busy("סורק תוכנות מותקנות…", () => Task.Run(() => r = InstalledPrograms.Scan(UsersList)));
+        _allProgs = r; _progPick.Clear(); Refresh();
+      }, true),
+      Btn("הוסף את המסומנים", () =>
+      {
+        if (_allProgs == null || _progPick.Count == 0) { Say("סמן קודם תוכנות ברשימה."); return; }
+        var noDir = new List<string>(); int added = 0;
+        foreach (var a in _allProgs.Where(a => _progPick.Contains(a.Key)))
+        {
+          var d = a.Dir;
+          if (d.Length <= 3 || AppProfiles.IsTooBroad(d)) { noDir.Add(a.Name); continue; }
+          AddAllowed(d, true, a.Name, refresh: false); added++;
+        }
+        _progPick.Clear(); Refresh();
+        Say($"נוספו {added} תוכנות לרשימה (לחץ \"החל שינויים\")." + (noDir.Count > 0 ? "\n\nלא נמצאה תיקיית התקנה – הוסף ידנית:\n" + string.Join("\n", noDir) : ""));
+      }, glyph: "\uE710")));
+    if (_allProgs != null)
+    {
+      asp.Children.Add(Small($"נמצאו {_allProgs.Count} תוכנות. תוכנה שמסומנת באדום מסוכנת ברשימה לבנה – עדיף להסיר אותה (לשונית \"ניקוי\")."));
+      foreach (var a in _allProgs)
+      {
+        var key = a.Key; var dir = a.Dir;
+        bool inList = dir.Length > 0 && Cfg.Allowed.Any(e => !e.IsPublisher && e.Path.Equals(dir, StringComparison.OrdinalIgnoreCase));
+        var tags = new List<string>();
+        if (dir.Length == 0) tags.Add("לא נמצאה תיקייה");
+        else if (InUserProfile(dir)) tags.Add("⚠ מותקנת ב-AppData");
+        if (a.Risk > 0) tags.Add("⚠ " + a.RiskWhy);
+        if (_progToRemove.Contains(key)) tags.Add("מסומנת להסרה בלשונית ניקוי");
+        if (inList) tags.Add("✓ כבר ברשימה");
+        var desc = (dir.Length > 0 ? dir : "") + (tags.Count > 0 ? "   [" + string.Join(" · ", tags) + "]" : "");
+        asp.Children.Add(Toggle(a.Name, desc, _progPick.Contains(key), on => { if (on) _progPick.Add(key); else _progPick.Remove(key); }, enabled: !inList && dir.Length > 0, dirty: false,
+          warn: a.Risk == 2 ? "תוכנה זו פותחת פרצה (" + a.RiskWhy + ")" : null));
+      }
+    }
+    sp.Children.Add(all);
+
+    // ----- פרופילים מוכרים -----
     foreach (var prof in AppProfiles.All)
     {
       var card = Card(H2(prof.Name, "\uE71D"), Small(prof.Notes));
@@ -323,17 +391,24 @@ public partial class MainWindow
       }
       if (_found.TryGetValue(prof.Id, out var dirs))
       {
-        if (dirs.Count == 0) inner.Children.Add(Para("לא נמצא. אם התוכנה מותקנת – הוסף את התיקייה שלה ידנית למטה.", Warn));
+        if (dirs.Count == 0) inner.Children.Add(Para("לא נמצא. אם התוכנה מותקנת – \"סרוק את כל התוכנות במחשב\" למעלה, או הוסף את התיקייה שלה ידנית.", Warn));
+        else if (dirs.Any(d => !Cfg.Allowed.Any(a => a.Path.Equals(d, StringComparison.OrdinalIgnoreCase))))
+          inner.Children.Add(Small($"נמצאו {dirs.Count} תיקיות. הן עוד לא ברשימה – לחץ \"הוסף\" ליד כל אחת, או \"הוסף את כולן\".", Warn));
         foreach (var d in dirs)
         {
           bool exists = Cfg.Allowed.Any(a => a.Path.Equals(d, StringComparison.OrdinalIgnoreCase));
           var dd = d; var pname = prof.Name;
-          var r = Row(PathText(d));
-          if (exists) r.Children.Add(Small("✓ ברשימה", Good));
-          else r.Children.Add(Btn("הוסף", () => AddAllowed(dd, true, pname)));
-          inner.Children.Add(r);
+          var main = new StackPanel();
+          main.Children.Add(PathText(d));
+          var acts = new List<UIElement>();
+          if (exists) acts.Add(Small("✓ ברשימה", Good));
+          else acts.Add(Btn("הוסף", () => AddAllowed(dd, true, pname)));
           if (InUserProfile(d))
-            inner.Children.Add(Row(Small("⚠ מותקנת בתוך פרופיל משתמש (AppData)", Warn), Btn("איך להעביר ל-Program Files", () => Say(AppDataGuide(dd)), glyph: "\uE946")));
+          {
+            main.Children.Add(Small("⚠ מותקנת בתוך פרופיל משתמש (AppData) – המשתמש יכול לכתוב לשם. מומלץ להעביר ל-Program Files.", Warn));
+            acts.Add(Btn("לחץ להסבר: איך להעביר ל-Program Files", () => Say(AppDataGuide(dd)), glyph: "\uE946"));
+          }
+          inner.Children.Add(TableRow(main, acts.ToArray()));
         }
         if (dirs.Count > 1)
           inner.Children.Add(Btn("הוסף את כולן", () => { foreach (var d in dirs) AddAllowed(d, true, prof.Name, refresh: false); Refresh(); }, true));
@@ -344,7 +419,8 @@ public partial class MainWindow
     // ----- הרשימה עצמה -----
     var list = Card(H2($"מה מותר כעת ({Cfg.Allowed.Count})", "\uE73E"));
     var lsp = (StackPanel)list.Child;
-    lsp.Children.Add(Row(
+    var writableList = Cfg.Allowed.Where(a => !a.IsPublisher && ((Cfg.TargetSids.Count > 0 && FolderAcl.UserCanWrite(a.Path, Cfg.TargetSids)) || (InUserProfile(a.Path) && !FolderAcl.IsLocked(a.Path, Cfg.TargetSids)))).ToList();
+    var top = Row(
       Btn("הוסף תיקייה…", () =>
       {
         var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "בחר תיקיית תוכנה להתרה" };
@@ -354,40 +430,99 @@ public partial class MainWindow
       {
         var dlg = new Microsoft.Win32.OpenFileDialog { Title = "בחר קובץ EXE להתרה", Filter = "תוכנות (*.exe)|*.exe|הכל|*.*" };
         if (dlg.ShowDialog(this) == true) AddFile(dlg.FileName);
-      })));
+      }));
+    if (writableList.Count > 0)
+      top.Children.Add(Btn($"נעל כתיבה לכולן ({writableList.Count})", () =>
+      {
+        if (Cfg.TargetSids.Count == 0) { Say("בחר קודם חשבון יעד."); return; }
+        if (!Confirm(LockWriteExplain + "\n\nלנעול עכשיו את כל " + writableList.Count + " התיקיות?")) return;
+        var res = writableList.Select(a => Path.GetFileName(a.Path.TrimEnd('\\')) + ": " + FolderAcl.LockWrite(a.Path, Cfg.TargetSids));
+        Say(string.Join("\n", res)); Refresh();
+      }, glyph: "\uE72E"));
+    lsp.Children.Add(top);
+    if (writableList.Count > 0)
+      lsp.Children.Add(Theme.Info("⚠ " + writableList.Count + " מהתיקיות המותרות פתוחות לכתיבה לחשבון היעד. זו פרצה: הוא יכול להעתיק לתוכה כל תוכנה (או להחליף קובץ קיים) – והיא תרוץ, כי התיקייה מותרת.\n\n" +
+        "הפתרונות: \"נעל כתיבה\" – מונע מחשבון היעד לכתוב לתיקייה (התוכנה עצמה ממשיכה לרוץ ולקרוא). או להעביר את התוכנה ל-Program Files – תיקייה שמשתמש רגיל לא יכול לכתוב אליה מטבעה, ולכן הבעיה נעלמת שם בלי נעילה."));
     if (Cfg.Allowed.Count == 0) lsp.Children.Add(Para(Cfg.AllowProgramFiles ? "הרשימה ריקה – מותר רק Program Files ו-Windows." : "הרשימה ריקה – רק Windows עצמו ירוץ בחשבון היעד.", Warn));
     foreach (var a in Cfg.Allowed.ToList())
     {
       var entry = a;
       var icon = a.IsPublisher ? "\uE8D7" : a.IsFolder ? "\uE8B7" : "\uE7C3";
-      var kind = a.IsPublisher ? $"חתימה: {a.Product}" : a.IsFolder ? "תיקייה" : "קובץ";
-      var g = Theme.Glyph(icon, 15, Theme.Accent); g.Margin = new Thickness(0, 0, 8, 0);
-      var r = Row(g, PathText(a.Path), Small($"({kind} · {a.Source})"));
-      r.Children.Add(Btn("הסר", () => { Cfg.Allowed.Remove(entry); MarkDirty(); Refresh(); }));
-      lsp.Children.Add(r);
-      bool writable = !a.IsPublisher && ((Cfg.TargetSids.Count > 0 && FolderAcl.UserCanWrite(a.Path, Cfg.TargetSids)) || InUserProfile(a.Path));
-      if (writable)
+      var kind = a.IsPublisher ? $"היתר לפי חתימה: {a.Product}" : a.IsFolder ? "תיקייה (כל מה שבתוכה)" : "קובץ בודד";
+      var g = Theme.Glyph(icon, 15, Theme.Accent); g.Margin = new Thickness(0, 0, 8, 0); g.VerticalAlignment = VerticalAlignment.Top;
+      var text = new StackPanel();
+      text.Children.Add(PathText(a.Path));
+      text.Children.Add(Small($"{kind} · מקור: {a.Source}"));
+      var acts = new List<UIElement> { Btn("חזור בי – הסר מהרשימה", () => { Cfg.Allowed.Remove(entry); MarkDirty(); Refresh(); }) };
+      if (!a.IsPublisher)
       {
-        var w = Row(Small("⚠ חשבון היעד יכול לכתוב לכאן – הוא יוכל להחליף/להעתיק לכאן כל תוכנה ולהריץ אותה.", Warn),
-          Btn("נעל כתיבה", () => { Say(FolderAcl.LockWrite(entry.Path, Cfg.TargetSids)); Refresh(); }, glyph: "\uE72E"),
-          Btn("איך להעביר ל-Program Files", () => Say(AppDataGuide(entry.Path)), glyph: "\uE946"));
-        w.Margin = new Thickness(24, 0, 0, 8);
-        lsp.Children.Add(w);
+        bool locked = Cfg.TargetSids.Count > 0 && FolderAcl.IsLocked(a.Path, Cfg.TargetSids);
+        bool writable = writableList.Contains(a);
+        if (writable)
+        {
+          text.Children.Add(Small("⚠ חשבון היעד יכול לכתוב לכאן – פרצה (ראה הסבר למעלה).", Warn));
+          acts.Add(Btn("נעל כתיבה", () => { if (Confirm(LockWriteExplain + "\n\nלנעול?")) { Say(FolderAcl.LockWrite(entry.Path, Cfg.TargetSids)); Refresh(); } }, glyph: "\uE72E"));
+          acts.Add(Btn("לחץ להסבר: איך להעביר ל-Program Files", () => Say(AppDataGuide(entry.Path)), glyph: "\uE946"));
+        }
+        else if (locked)
+        {
+          text.Children.Add(Small("✓ נעול לכתיבה לחשבון היעד", Good));
+          acts.Add(Btn("בטל נעילה", () => { Say(FolderAcl.UnlockWrite(entry.Path, Cfg.TargetSids)); Refresh(); }, glyph: "\uE785"));
+        }
       }
+      var main = new DockPanel();
+      DockPanel.SetDock(g, Dock.Left);
+      main.Children.Add(g); main.Children.Add(text);
+      lsp.Children.Add(TableRow(main, acts.ToArray()));
     }
     sp.Children.Add(list);
 
-    var pk = Card(H2("אפליקציות חנות מותרות (במצב מחמיר)", "\uE719"),
-      Small("רלוונטי רק אם בלשונית \"רשימה לבנה\" הופעל \"הגבל גם אפליקציות חנות\". קידומות של שמות חבילות, מופרדות בפסיק. ברירת מחדל: Microsoft.Windows.Photos_ (תמונות)."));
+    // ----- אפליקציות חנות -----
+    var pk = Card(H2("אפליקציות חנות מותרות", "\uE719"),
+      Small("רלוונטי רק אם בלשונית \"רשימה לבנה\" הופעל \"הגבל גם אפליקציות חנות\" – רק אז AppLocker והוואצ'דוג חוסמים אפליקציות חנות (APPX/MSIX), ומותר רק מה שמסומן כאן. ברירת מחדל: תמונות."),
+      Btn(_storeApps == null ? "סרוק את אפליקציות החנות שבמחשב" : "סרוק שוב", async () =>
+      {
+        List<(string, string)>? r = null;
+        await Busy("סורק אפליקציות חנות…", () => Task.Run(() => r = StoreApps()));
+        _storeApps = r; Refresh();
+      }, true));
+    var pksp = (StackPanel)pk.Child;
+    if (_storeApps != null)
+    {
+      foreach (var (name, pub) in _storeApps)
+      {
+        var n = name; var pb = pub;
+        bool on0 = Cfg.AllowedPackages.Any(x => x.TrimEnd('_').Equals(n, StringComparison.OrdinalIgnoreCase));
+        pksp.Children.Add(Check(n + "   (" + Shell.Trunc(pb, 60) + ")", on0, on =>
+        {
+          Cfg.AllowedPackages.RemoveAll(x => x.TrimEnd('_').Equals(n, StringComparison.OrdinalIgnoreCase));
+          if (on) { Cfg.AllowedPackages.Add(n + "_"); Cfg.PackagePublishers[n] = pb; }
+        }));
+      }
+    }
+    pksp.Children.Add(Small("או ידנית – קידומות של שמות חבילות, מופרדות בפסיק:"));
     var tb = new TextBox { Text = string.Join(", ", Cfg.AllowedPackages), FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(0, 4, 0, 4) };
     tb.LostFocus += (_, _) =>
     {
       var v = tb.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
       if (!v.SequenceEqual(Cfg.AllowedPackages)) { Cfg.AllowedPackages = v; MarkDirty(); }
     };
-    ((StackPanel)pk.Child).Children.Add(tb);
+    pksp.Children.Add(tb);
     sp.Children.Add(pk);
     return sp;
+  }
+
+  const string LockWriteExplain =
+    "\"נעל כתיבה\" מוסיף לתיקייה הרשאת \"דחה כתיבה ומחיקה\" לחשבונות היעד בלבד.\n\n" +
+    "מה זה פותר: חשבון היעד לא יוכל להעתיק לתיקייה תוכנה אחרת או להחליף קובץ – ולכן ההיתר לא הופך לפרצה.\n\n" +
+    "ההשלכות: התוכנה ממשיכה לרוץ ולקרוא את הקבצים שלה. היא לא תוכל לעדכן את עצמה מחשבון היעד, ותוכנה ששומרת הגדרות בתוך תיקיית ההתקנה שלה (נדיר) לא תשמור אותן. עדכון – מחשבון המנהל, או \"בטל נעילה\" זמנית.";
+
+  /// <summary>אפליקציות חנות במחשב (בלי ספריות ורכיבי מערכת): שם + מפרסם</summary>
+  static List<(string, string)> StoreApps()
+  {
+    var r = Shell.PowerShell("Get-AppxPackage -AllUsers | Where-Object { -not $_.IsFramework -and -not $_.IsResourcePackage -and $_.SignatureKind -ne 'System' } | Sort-Object Name -Unique | ForEach-Object { $_.Name + '|' + $_.Publisher }");
+    return r.Output.Split('\n').Select(l => l.Trim()).Where(l => l.Contains('|')).Select(l => { var i = l.IndexOf('|'); return (l[..i], l[(i + 1)..]); })
+      .Where(x => x.Item1.Length > 0).ToList();
   }
 
   static TextBlock PathText(string p) => new() { Text = p, FlowDirection = FlowDirection.LeftToRight, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0), TextWrapping = TextWrapping.Wrap, MaxWidth = 520 };

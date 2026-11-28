@@ -39,6 +39,21 @@ static class AppProfiles
       new[] { @"%PF%\SumatraPDF", @"%LOCALAPPDATA%\SumatraPDF", @"%PF%\Adobe\Acrobat DC", @"%PF86%\Adobe\Acrobat Reader DC", @"%PF%\Tracker Software", @"%PF86%\Foxit Software" },
       Array.Empty<string>(),
       "כל מציג PDF שמותקן יימצא כאן. מציג נפרד אחר – הוסף ידנית."),
+    new("obsidian", "Obsidian (פנקס רשימות)",
+      new[] { "Obsidian" },
+      new[] { @"%PF%\Obsidian", @"%LOCALAPPDATA%\Programs\Obsidian", @"%LOCALAPPDATA%\Obsidian" },
+      Array.Empty<string>(),
+      "Obsidian מותקן כברירת מחדל בתוך AppData של המשתמש – כדאי להתקין אותו \"לכל המשתמשים\" או להעביר ל-Program Files."),
+    new("hebmaps", "מפות ישראל ללא רשת",
+      new[] { "Hebrew Maps", "מפות ישראל", "hebrew-maps", "HebrewMaps" },
+      new[] { @"%PF%\Hebrew Maps", @"%PF%\HebrewMaps", @"%PF86%\Hebrew Maps", @"%LOCALAPPDATA%\Programs\hebrew-maps", @"%LOCALAPPDATA%\Programs\Hebrew Maps", @"C:\HebrewMaps" },
+      Array.Empty<string>(),
+      "מפה של ישראל שעובדת בלי אינטרנט (חיפוש, מסלולים, תחבורה ציבורית). אם לא נמצאה – \"סרוק את כל התוכנות במחשב\" למעלה, או הוסף את התיקייה ידנית."),
+    new("audio", "נגן אודיו",
+      new[] { "Musiclet", "מיוזיקלט", "AIMP", "foobar2000", "MusicBee", "Audio Player", "נגן" },
+      new[] { @"%PF%\Musiclet", @"%LOCALAPPDATA%\Programs\Musiclet", @"%PF%\AIMP", @"%PF86%\AIMP", @"%PF%\foobar2000", @"%PF86%\foobar2000", @"%PF86%\MusicBee" },
+      Array.Empty<string>(),
+      "נגן לשיעורים ולשירים בלי אינטרנט. נגנים שונים מהפורום מותקנים בשמות שונים – אם לא נמצא, \"סרוק את כל התוכנות במחשב\" למעלה ובחר אותו."),
     new("photos", "תמונות",
       new[] { "Windows Photo Viewer" },
       new[] { @"%PF%\Windows Photo Viewer", @"%PF86%\Windows Photo Viewer" },
@@ -210,6 +225,21 @@ static class FolderAcl
       return "התיקייה ננעלה לכתיבה עבור חשבונות היעד.";
     }
     catch (Exception ex) { return "הנעילה נכשלה: " + ex.Message; }
+  }
+
+  /// <summary>האם יש על התיקייה כלל "דחה כתיבה" לאחד מחשבונות היעד (כלומר נעלנו אותה)</summary>
+  public static bool IsLocked(string path, IEnumerable<string> targetSids)
+  {
+    try
+    {
+      var dir = Directory.Exists(path) ? path : Path.GetDirectoryName(path);
+      if (dir == null || !Directory.Exists(dir)) return false;
+      var set = new HashSet<string>(targetSids, StringComparer.OrdinalIgnoreCase);
+      foreach (FileSystemAccessRule r in new DirectoryInfo(dir).GetAccessControl().GetAccessRules(true, false, typeof(SecurityIdentifier)))
+        if (r.AccessControlType == AccessControlType.Deny && set.Contains(r.IdentityReference.Value) && (r.FileSystemRights & FileSystemRights.WriteData) != 0) return true;
+    }
+    catch { }
+    return false;
   }
 
   public static string UnlockWrite(string path, IEnumerable<string> targetSids)

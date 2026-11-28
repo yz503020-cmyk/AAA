@@ -197,6 +197,8 @@ public class Config
   public HashSet<string> DenyTools { get; set; } = new();
   /// <summary>קידומות שמות חבילות (WindowsApps) שמותרות במצב מחמיר</summary>
   public List<string> AllowedPackages { get; set; } = new() { "Microsoft.Windows.Photos_" };
+  /// <summary>מפרסם (חתימה) של כל חבילה מותרת, לפי שם החבילה – לכלל ה-AppLocker. חסר = Microsoft</summary>
+  public Dictionary<string, string> PackagePublishers { get; set; } = new();
 
   public Dictionary<string, bool> BiosChecklist { get; set; } = new();
   public bool WinReDisabledByUs { get; set; }
