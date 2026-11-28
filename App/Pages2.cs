@@ -12,9 +12,15 @@ public partial class MainWindow
     var sp = new StackPanel();
     sp.Children.Add(H1("רשימה לבנה – מה מותר לרוץ"));
     sp.Children.Add(Para("ברירת המחדל: הכל חסום. מותר רק מה שמוגדר כאן. שתי שיטות שעובדות יחד: AppLocker (כלי מובנה של Windows – חוסם לפני שהתוכנה עולה) ו-Watchdog (שירות שסוגר מיד כל תהליך שאינו ברשימה). המנהל לא מושפע – הוא מתקין ומעדכן כרגיל."));
-    sp.Children.Add(Card(
-      Para("⚠ סדר עבודה מומלץ: קודם מצב בדיקה / למידה לכמה ימים, לעבוד בכל התוכנות, לעבור על יומן החסימות ולהתיר מה שחסר – ורק אז אכיפה.", Warn),
-      Small("שתי השיטות עמידות בפני משתמש רגיל בלבד. מנהל יכול לבטל אותן.")));
+    sp.Children.Add(Card(H2("איך עובדים: מצב בדיקה ← אכיפה", "\uE946"),
+      Para("מצב בדיקה (AppLocker) ומצב למידה (וואצ'דוג) לא חוסמים כלום – רק רושמים ביומן מה היה נחסם. כך בודקים בלי לשבור את המחשב.", Ink),
+      Small("1. כאן: להפעיל AppLocker ב\"מצב בדיקה\" ואת הוואצ'דוג עם \"מצב למידה\", וללחוץ \"החל שינויים\"."),
+      Small("2. להתחבר לחשבון היעד ולפתוח כל תוכנה שהוא צריך (אוצריא, וורד וכו'), לעבוד בה קצת – כולל פתיחה ושמירה של קבצים."),
+      Small("3. לחזור לחשבון המנהל ← \"יומן חסימות\" ← \"רענן\". כל מה שהיה נחסם מופיע שם מקובץ לפי תוכנה. תוכנה שאתה רוצה – \"אשר את כולם\". מה שלא מוכר לך או לא רצוי – להשאיר חסום."),
+      Small("4. לחזור על 2–3 עד שהיומן לא מציג יותר דברים שאתה צריך."),
+      Small("5. ההכרעה הסופית: כאן ← AppLocker ל\"מצב אכיפה\" ולכבות את \"מצב למידה\" בוואצ'דוג ← \"החל שינויים\". מעכשיו מה שלא ברשימה – לא ירוץ."),
+      Small("תוכנה שהתגלתה מאוחר יותר כחסרה: היא תופיע ביומן כ\"נחסם\" – מתירים אותה משם, \"החל שינויים\", וזהו. לבדיקה בצד: לשונית \"מצב ואבטחה\" מראה מה חל בפועל על כל חשבון."),
+      Small("שתי השיטות עמידות בפני משתמש רגיל בלבד. מנהל יכול לבטל אותן.", Warn)));
 
     // ----- מצב -----
     var mode = Card(H2("מה מותר", ""),
@@ -50,10 +56,10 @@ public partial class MainWindow
       Small($"מערכת: {AppLocker.Edition()}.  שירות AppIDSvc: {AppLocker.ServiceState()}.  כללים פעילים מהתוכנה: {(Cfg.AppLockerApplied ? "כן" : "לא")}"));
     var alsp = (StackPanel)al.Child;
     if (home) alsp.Children.Add(Para("זו גרסת Home. לפי Microsoft הוסרה בדיקת המהדורה, אבל ב-Home אין ממשק ניהול ל-AppLocker – חובה לבדוק במצב בדיקה שהאירועים נרשמים. אם לא – להסתמך על הוואצ'דוג.", Warn));
-    alsp.Children.Add(Toggle("הפעל AppLocker", null, Cfg.AppLockerEnabled, on => Cfg.AppLockerEnabled = on));
+    alsp.Children.Add(Toggle("הפעל AppLocker", "AppLocker מובנה ב-Windows – אין רכיב אופציונלי להתקין. בהחלה התוכנה מפעילה את השירות שלו (AppIDSvc) ומגדירה אותו לעלות אוטומטית; בביטול היא מוחקת את הכללים ומחזירה את השירות למצבו המקורי.", Cfg.AppLockerEnabled, on => Cfg.AppLockerEnabled = on));
     alsp.Children.Add(Dialogs.Segment(new[] { "מצב בדיקה בלבד (רק נרשם ביומן)", "מצב אכיפה (חוסם)" }, Cfg.AppLockerAuditOnly ? 0 : 1,
       k => { Cfg.AppLockerAuditOnly = k == 0; MarkDirty(); }));
-    alsp.Children.Add(Toggle("הגבל גם אפליקציות חנות", "רק רכיבי Windows + החבילות שבלשונית \"תוכנות מורשות\" (ברירת מחדל: תמונות).", Cfg.AppLockerStrictPackaged, on => Cfg.AppLockerStrictPackaged = on));
+    alsp.Children.Add(Toggle("הגבל גם אפליקציות חנות (APPX / MSIX)", "רק רכיבי Windows + החבילות שמסומנות בלשונית \"תוכנות מורשות\" (ברירת מחדל: תמונות). זו הדרך לחסום את החנות ואפליקציות שהותקנו ממנה או מקובץ APPX/MSIX – גם ב-Windows Pro, שבו מדיניות \"חסימת החנות\" לא עובדת.", Cfg.AppLockerStrictPackaged, on => Cfg.AppLockerStrictPackaged = on));
     alsp.Children.Add(Small("הכללים: מנהלים שאינם חשבון יעד – הכל (לפי החשבון האישי, גם בלי \"הפעל כמנהל\"). כולם – תיקיית Windows (בלי התיקיות הפתוחות לכתיבה), תיקיות מאושרות, היתרים לפי חתימה" + (Cfg.AllowProgramFiles ? ", Program Files (עם חריגים)" : "") + ". קובצי התקנה (MSI) – רק מנהלים. סקריפטים (bat, ps1, vbs, js) – רק מתוך המקומות המותרים. DLL – לא נבדקים."));
     alsp.Children.Add(Btn("הצג את קובץ הכללים שייווצר", () =>
     {
@@ -90,65 +96,183 @@ public partial class MainWindow
 
   // ===================== 7. יומן =====================
   List<AppLocker.Hit>? _alHits;
+  readonly HashSet<string> _logExpanded = new(StringComparer.OrdinalIgnoreCase);
+  DateTime _logStamp = DateTime.Now;
+
+  record LogHit(DateTime Time, string User, string Path, bool Blocked, string Source, string Reason);
+
+  /// <summary>שם קריא לקובץ שנחסם: שם המוצר מתוך הקובץ, שם אפליקציית החנות, או שם הקובץ</summary>
+  static string FriendlyName(string path)
+  {
+    var wa = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WindowsApps") + "\\";
+    if (path.StartsWith(wa, StringComparison.OrdinalIgnoreCase))
+    {
+      var pkg = path[wa.Length..].Split('\\')[0].Split('_')[0];
+      return KnownPackages.GetValueOrDefault(pkg) ?? pkg;
+    }
+    try
+    {
+      if (File.Exists(path))
+      {
+        var vi = System.Diagnostics.FileVersionInfo.GetVersionInfo(path);
+        var n = !string.IsNullOrWhiteSpace(vi.ProductName) ? vi.ProductName! : vi.FileDescription;
+        if (!string.IsNullOrWhiteSpace(n) && !n.Contains("Operating System", StringComparison.OrdinalIgnoreCase)) return n.Trim();
+        if (!string.IsNullOrWhiteSpace(vi.FileDescription)) return vi.FileDescription!.Trim();
+      }
+    }
+    catch { }
+    return Path.GetFileNameWithoutExtension(path);
+  }
+
+  static readonly Dictionary<string, string> KnownPackages = new(StringComparer.OrdinalIgnoreCase)
+  {
+    ["Microsoft.WindowsStore"] = "חנות Microsoft", ["Microsoft.Windows.Photos"] = "תמונות", ["Microsoft.WindowsCalculator"] = "מחשבון",
+    ["Microsoft.WindowsNotepad"] = "פנקס רשימות", ["Microsoft.Paint"] = "צייר", ["Microsoft.ScreenSketch"] = "כלי החיתוך",
+    ["Microsoft.WindowsTerminal"] = "Windows Terminal", ["Microsoft.ZuneMusic"] = "נגן המדיה", ["Microsoft.Copilot"] = "Copilot",
+    ["Microsoft.DesktopAppInstaller"] = "מתקין האפליקציות (winget)", ["MicrosoftWindows.Client.WebExperience"] = "ווידג'טים",
+  };
+
+  /// <summary>מפתח קיבוץ: התוכנה שאליה הקובץ שייך (תיקייה ראשית ב-Program Files / AppData, חבילת חנות, או שם המוצר)</summary>
+  static string GroupKey(string path)
+  {
+    var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles).TrimEnd('\\') + "\\";
+    var pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86).TrimEnd('\\') + "\\";
+    foreach (var root in new[] { pf + "WindowsApps\\", pf, pf86 })
+      if (path.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+      {
+        var first = path[root.Length..].Split('\\')[0];
+        return root.EndsWith("WindowsApps\\") ? "pkg:" + first.Split('_')[0] : root + first;
+      }
+    var m = System.Text.RegularExpressions.Regex.Match(path, @"^(.:\\Users\\[^\\]+\\AppData\\(Local|Roaming)\\(Programs\\)?[^\\]+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    if (m.Success) return m.Groups[1].Value;
+    return Path.GetDirectoryName(path) ?? path;
+  }
+
+  bool IsAllowedNow(string path) =>
+    Cfg.Allowed.Any(a => !a.IsPublisher && (a.IsFolder ? path.StartsWith(a.Path.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) : a.Path.Equals(path, StringComparison.OrdinalIgnoreCase)));
 
   UIElement PageLog()
   {
     var sp = new StackPanel();
     sp.Children.Add(H1("יומן חסימות"));
-    sp.Children.Add(Para("כאן רואים מה נחסם (או היה נחסם במצב בדיקה / למידה). כך מגלים אילו קבצים נוספים תוכנה מאושרת צריכה – ומתירים בלחיצה."));
-    sp.Children.Add(Row(Btn("רענן", Refresh), Btn("טען אירועי AppLocker", async () =>
-    {
-      List<AppLocker.Hit>? r = null;
-      await Busy("קורא את יומן AppLocker…", () => Task.Run(() => r = AppLocker.RecentEvents()));
-      _alHits = r; Refresh();
-    }, true, "")));
-
-    var wd = Card(H2("Watchdog", ""));
-    var wsp = (StackPanel)wd.Child;
-    var entries = Watchdog.ReadBlocked(300);
-    if (entries.Count == 0) wsp.Children.Add(Small("אין רשומות."));
-    foreach (var g in entries.GroupBy(e => e.Path, StringComparer.OrdinalIgnoreCase).Take(150))
-    {
-      var e = g.First();
-      wsp.Children.Add(LogRow($"{e.Time:dd/MM HH:mm}  ·  {e.User}  ·  {(e.Killed ? "נסגר" : "למידה")}  ·  ×{g.Count()}  ·  {e.Reason}", e.Path));
-    }
-    sp.Children.Add(wd);
-
-    if (_alHits != null)
-    {
-      var al = Card(H2("AppLocker", ""));
-      var asp = (StackPanel)al.Child;
-      if (_alHits.Count == 0) asp.Children.Add(Small("אין אירועים."));
-      foreach (var g in _alHits.Where(h => !string.IsNullOrEmpty(h.Path)).GroupBy(h => h.Path, StringComparer.OrdinalIgnoreCase).Take(150))
+    sp.Children.Add(Para("כאן רואים מה נחסם (או היה נחסם במצב בדיקה / למידה) בחשבונות היעד, מקובץ לפי תוכנה. כך מגלים מה עוד צריך להתיר – ומתירים בלחיצה."));
+    sp.Children.Add(Card(H2("מה ההבדל בין האפשרויות?", "\uE946"),
+      Small("• \"אשר את כולם\" – מתיר את כל מה שזוהה לאותה תוכנה בפעם אחת (לרוב: את תיקיית התוכנה). זו האפשרות הפשוטה – מתאימה כשמזהים את התוכנה ורוצים שתעבוד."),
+      Small("• \"התר תיקייה\" – כל הקבצים בתיקייה ובתתי-התיקיות שלה יותרו. מתאים לתוכנה שמפעילה כמה קבצים (רוב התוכנות). הסיכון: אם המשתמש יכול לכתוב לתיקייה – כל קובץ שיעתיק לשם ירוץ (התוכנה מזהירה על כך ומציעה \"נעל כתיבה\")."),
+      Small("• \"התר קובץ\" – רק הקובץ המדויק. בטוח יותר, אבל אם התוכנה מפעילה קבצים נוספים הם ייחסמו ותצטרך להתיר גם אותם."),
+      Small("• \"בטל היתר\" – מחזיר את החסימה (נכנס לתוקף ב\"החל שינויים\").")));
+    sp.Children.Add(Row(
+      Btn("רענן", async () =>
       {
-        var h = g.First();
-        asp.Children.Add(LogRow($"{h.Time:dd/MM HH:mm}  ·  {h.User}  ·  {(h.WouldBlock ? "היה נחסם" : "נחסם")}  ·  ×{g.Count()}", h.Path));
+        List<AppLocker.Hit>? r = null;
+        await Busy("קורא את היומנים…", () => Task.Run(() => r = AppLocker.RecentEvents()));
+        _alHits = r; _logStamp = DateTime.Now; Refresh();
+      }, true, "\uE72C"),
+      Small($"עודכן: {_logStamp:HH:mm:ss}" + (_alHits == null ? " · אירועי AppLocker עוד לא נטענו – לחץ \"רענן\"" : ""))));
+
+    var hits = new List<LogHit>();
+    foreach (var e in Watchdog.ReadBlocked(500)) hits.Add(new LogHit(e.Time, e.User, e.Path, e.Killed, "וואצ'דוג", e.Reason));
+    foreach (var h in _alHits ?? new())
+      if (!string.IsNullOrEmpty(h.Path)) hits.Add(new LogHit(h.Time, h.User, h.Path, !h.WouldBlock, "AppLocker", ""));
+    if (hits.Count == 0)
+    {
+      sp.Children.Add(Card(Small("אין רשומות. היומן מתמלא כשחשבון יעד מפעיל משהו שלא ברשימה (במצב בדיקה / למידה – רק נרשם).")));
+      return sp;
+    }
+
+    var groups = hits.GroupBy(h => GroupKey(h.Path), StringComparer.OrdinalIgnoreCase)
+      .Select(g => (key: g.Key, items: g.ToList(), last: g.Max(x => x.Time)))
+      .OrderBy(g => g.items.All(x => IsAllowedNow(x.Path)) ? 1 : 0).ThenByDescending(g => g.last).Take(120).ToList();
+    foreach (var (key, items, last) in groups)
+    {
+      var files = items.GroupBy(h => h.Path, StringComparer.OrdinalIgnoreCase).Select(f => f.OrderByDescending(x => x.Time).First()).ToList();
+      var name = FriendlyName(files[0].Path);
+      bool anyBlocked = items.Any(x => x.Blocked);
+      bool allAllowed = files.All(f => IsAllowedNow(f.Path));
+      var users = string.Join(", ", items.Select(x => x.User).Where(u => u.Length > 0).Distinct());
+      var head = allAllowed ? $"✓ {name} – מותר כעת"
+        : anyBlocked ? $"התוכנה חסמה את הפעלת {name}" : $"{name} הייתה נחסמת (מצב בדיקה / למידה – לא נחסמה בפועל)";
+      var card = Card(H2(head, allAllowed ? "\uE73E" : anyBlocked ? "\uE8F8" : "\uE7BA"));
+      var inner = (StackPanel)card.Child;
+      inner.Children.Add(Small($"זוהו {files.Count} קבצים / תהליכים של {name} · {items.Count} פעמים · אחרון: {last:dd/MM HH:mm}" + (users.Length > 0 ? " · " + users : "") +
+        " · " + string.Join(" + ", items.Select(x => x.Source).Distinct())));
+
+      if (!allAllowed)
+      {
+        var acts = Row();
+        var k = key;
+        if (key.StartsWith("pkg:"))
+        {
+          var pkg = key[4..];
+          acts.Children.Add(Btn("התר את האפליקציה", async () => await AllowPackage(pkg), true, "\uE73E"));
+        }
+        else
+        {
+          acts.Children.Add(Btn(files.Count > 1 ? $"אשר את כל {files.Count}" : "אשר", () => ApproveGroup(files.Select(f => f.Path).ToList()), true, "\uE73E"));
+          if (files.Count > 1)
+            acts.Children.Add(Btn(_logExpanded.Contains(k) ? "הסתר את הפירוט" : "בחר ידנית", () => { if (!_logExpanded.Remove(k)) _logExpanded.Add(k); Refresh(); }, glyph: "\uE8FD"));
+        }
+        inner.Children.Add(acts);
       }
-      sp.Children.Add(al);
+      if (files.Count == 1 || _logExpanded.Contains(key) || allAllowed)
+        foreach (var f in files.Take(60)) inner.Children.Add(LogRow($"{f.Time:dd/MM HH:mm} · {f.User} · {(f.Blocked ? "נחסם" : "היה נחסם")}{(f.Reason.Length > 0 ? " · " + f.Reason : "")}", f.Path));
+      sp.Children.Add(card);
     }
     return sp;
   }
 
+  /// <summary>"אשר את כולם": התיקייה המשותפת לכל הקבצים (אם אינה רחבה מדי), אחרת כל קובץ בנפרד</summary>
+  void ApproveGroup(List<string> paths)
+  {
+    var dirs = paths.Select(p => Path.GetDirectoryName(p) ?? "").ToList();
+    var common = dirs[0];
+    foreach (var d in dirs.Skip(1))
+      while (common.Length > 3 && !(d + "\\").StartsWith(common.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) common = Path.GetDirectoryName(common) ?? "";
+    bool risky = InUserProfile(common) || (Cfg.TargetSids.Count > 0 && FolderAcl.UserCanWrite(common, Cfg.TargetSids));
+    if (common.Length > 3 && !AppProfiles.IsTooBroad(common) && !common.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows), StringComparison.OrdinalIgnoreCase))
+    {
+      if (risky && !Confirm($"התיקייה\n{common}\nפתוחה לכתיבה לחשבון היעד. היתר לתיקייה כזו = פרצה (אפשר להעתיק לשם כל תוכנה).\n\nלהתיר בכל זאת? אחר כך מומלץ \"נעל כתיבה\" בלשונית \"תוכנות מורשות\".")) return;
+      AddAllowed(common, true, "מהיומן");
+      return;
+    }
+    foreach (var p in paths) AddAllowed(p, false, "מהיומן", refresh: false);
+    Refresh();
+  }
+
+  async Task AllowPackage(string pkg)
+  {
+    string pub = "";
+    await Busy("בודק את האפליקציה…", () => Task.Run(() =>
+      pub = Shell.PowerShell($"(Get-AppxPackage -AllUsers -Name '{pkg.Replace("'", "''")}' | Select-Object -First 1).Publisher").Output.Trim()));
+    if (!Cfg.AllowedPackages.Any(x => x.TrimEnd('_').Equals(pkg, StringComparison.OrdinalIgnoreCase))) Cfg.AllowedPackages.Add(pkg + "_");
+    if (pub.StartsWith("CN=")) Cfg.PackagePublishers[pkg] = pub;
+    MarkDirty(); Refresh();
+  }
+
   UIElement LogRow(string head, string path)
   {
-    var sp = new StackPanel { Margin = new Thickness(0, 4, 0, 6) };
-    sp.Children.Add(Small(head));
-    var r = Row(PathText(path));
+    var main = new StackPanel();
+    main.Children.Add(Small(head));
+    main.Children.Add(PathText(path));
     var dir = Path.GetDirectoryName(path) ?? "";
-    bool already = Cfg.Allowed.Any(a => !a.IsPublisher && (a.IsFolder ? path.StartsWith(a.Path.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) : a.Path.Equals(path, StringComparison.OrdinalIgnoreCase)));
-    if (already) r.Children.Add(Small("✓ מותר כעת", Good));
+    var acts = new List<UIElement>();
+    var exact = Cfg.Allowed.FirstOrDefault(a => !a.IsPublisher && (a.Path.Equals(path, StringComparison.OrdinalIgnoreCase) || (a.IsFolder && a.Path.TrimEnd('\\').Equals(dir, StringComparison.OrdinalIgnoreCase))));
+    if (IsAllowedNow(path))
+    {
+      acts.Add(Small("✓ מותר כעת", Good));
+      if (exact != null) acts.Add(Btn("בטל היתר", () => { Cfg.Allowed.Remove(exact); MarkDirty(); Refresh(); }, glyph: "\uE711"));
+    }
     else
     {
       bool risky = InUserProfile(path) || (Cfg.TargetSids.Count > 0 && FolderAcl.UserCanWrite(dir, Cfg.TargetSids));
-      if (risky) r.Children.Add(Btn("התר (בדיקת חתימה)", () => AddFile(path)));
+      if (risky) acts.Add(Btn("התר (בדיקת חתימה)", () => AddFile(path)));
       else
       {
-        if (dir.Length > 3 && !AppProfiles.IsTooBroad(dir)) r.Children.Add(Btn("התר תיקייה", () => AddAllowed(dir, true, "מהיומן")));
-        r.Children.Add(Btn("התר קובץ", () => AddAllowed(path, false, "מהיומן")));
+        if (dir.Length > 3 && !AppProfiles.IsTooBroad(dir)) acts.Add(Btn("התר תיקייה", () => AddAllowed(dir, true, "מהיומן")));
+        acts.Add(Btn("התר קובץ", () => AddAllowed(path, false, "מהיומן")));
       }
     }
-    sp.Children.Add(r);
-    return sp;
+    return TableRow(main, acts.ToArray());
   }
 
   // ===================== ביטול הכל =====================

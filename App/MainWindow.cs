@@ -14,6 +14,7 @@ public partial class MainWindow : Window
   readonly TextBlock _status = new() { FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
   readonly Button _apply;
   readonly Button _stop;
+  readonly Button _undo;
   Action? _cancel;
   bool _dirty;
   bool _busy;
@@ -67,7 +68,11 @@ public partial class MainWindow : Window
     _stop.Visibility = Visibility.Collapsed;
     Theme.Tipped(_stop, "עוצר את הפעולה הנוכחית: מה שכבר התחיל יסתיים, ושאר הפריטים לא יבוצעו.");
     var top = new StackPanel { Orientation = Orientation.Horizontal, Background = Brushes.White };
+    _undo = Soft("בטל שינויים שלא הוחלו", "\uE7A7", UndoDialog);
+    _undo.Visibility = Visibility.Collapsed;
+    Theme.Tipped(_undo, "מחזיר את כל השינויים שעשית מאז ההחלה האחרונה, או רק את אלה שתבחר.");
     top.Children.Add(_apply);
+    top.Children.Add(_undo);
     top.Children.Add(_stop);
     top.Children.Add(_status);
     foreach (FrameworkElement ch in top.Children) { ch.Margin = new Thickness(8, 10, 0, 10); ch.VerticalAlignment = VerticalAlignment.Center; }
@@ -159,6 +164,7 @@ public partial class MainWindow : Window
 
   internal void SetStatus(string? text)
   {
+    if (_undo != null) _undo.Visibility = _dirty && !_busy ? Visibility.Visible : Visibility.Collapsed;
     if (text != null) { _status.Text = text; _status.Foreground = Muted; return; }
     var targets = Cfg.TargetSids.Select(s => UsersList.FirstOrDefault(u => u.Sid == s)?.Name ?? s);
     _status.Text = (_dirty ? "● יש שינויים שלא הוחלו – לחץ \"החל שינויים\".   " : "") +

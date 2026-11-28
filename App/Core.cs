@@ -189,6 +189,8 @@ public class Config
   public bool AppLockerAuditOnly { get; set; } = true;
   public bool AppLockerStrictPackaged { get; set; }
   public bool AppLockerApplied { get; set; }
+  /// <summary>מצב ההפעלה המקורי של שירות AppIDSvc לפני שהתוכנה שינתה אותו (לשחזור בביטול)</summary>
+  public int? AppIdSvcOrigStart { get; set; }
 
   public bool WatchdogEnabled { get; set; }
   public bool WatchdogLearning { get; set; } = true;
@@ -201,6 +203,18 @@ public class Config
   public Dictionary<string, string> PackagePublishers { get; set; } = new();
 
   public Dictionary<string, bool> BiosChecklist { get; set; } = new();
+
+  /// <summary>AAA בחשבון היעד: 0 = פתוחה, 1 = פתוחה עם סיסמה, 2 = חסומה (מחוץ לרשימה הלבנה)</summary>
+  public int SelfMode { get; set; }
+  /// <summary>גיבוב PBKDF2 של סיסמת AAA (base64: salt|hash)</summary>
+  public string SelfPasswordHash { get; set; } = "";
+  /// <summary>USB: רק כונן נשלף אחד בכל פעם (השאר מנותקים מאות הכונן)</summary>
+  public bool UsbOneAtATime { get; set; }
+  /// <summary>סימן מים בפינת המסך בחשבונות היעד</summary>
+  public bool Watermark { get; set; }
+  public string WatermarkText { get; set; } = "מחשב מוגן";
+  /// <summary>חשבונות שבהם שולחן העבודה נעול לכתיבה</summary>
+  public List<string> DesktopLocked { get; set; } = new();
   public bool WinReDisabledByUs { get; set; }
   public bool BcdRecoveryDisabledByUs { get; set; }
 

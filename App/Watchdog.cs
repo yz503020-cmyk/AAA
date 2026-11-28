@@ -201,7 +201,10 @@ static class Watchdog
     Shell.Exe("sc.exe", $"failure {AppPaths.ServiceName} reset= 0 actions= restart/1000/restart/1000/restart/1000");
     Shell.Exe("sc.exe", $"failureflag {AppPaths.ServiceName} 1");
     var s = Shell.Exe("sc.exe", $"start {AppPaths.ServiceName}");
-    return Status() == "רץ" ? "שירות הוואצ'דוג רץ." : "השירות הותקן אך לא עלה: " + s.Output.Trim();
+    for (int i = 0; i < 20 && Status() != "רץ"; i++) Thread.Sleep(500);
+    var cfg = Config.Load();
+    var mode = cfg.WatchdogLearning ? "מצב למידה – רק רושם ביומן, לא סוגר" : "מצב חסימה – סוגר כל תוכנה שאינה ברשימה";
+    return Status() == "רץ" ? $"הוואצ'דוג הוחל ורץ ({mode})." : "הוואצ'דוג הותקן אך לא עלה: " + s.Output.Trim() + $" (מצב השירות: {Status()})";
   }
 
   public static string Uninstall()

@@ -122,7 +122,7 @@ static class AppLocker
     File.WriteAllText(AppPaths.AppLockerXml, BuildXml(cfg), new UTF8Encoding(false));
     var r = Shell.PowerShell($"Import-Module AppLocker; Set-AppLockerPolicy -XmlPolicy '{AppPaths.AppLockerXml.Replace("'", "''")}' -ErrorAction Stop; 'OK'");
     if (!r.Output.Contains("OK")) return (false, "החלת AppLocker נכשלה:\n" + r.Output.Trim());
-    EnsureService();
+    EnsureService(cfg);
     cfg.AppLockerApplied = true;
     return (true, cfg.AppLockerAuditOnly
       ? "AppLocker הוחל במצב בדיקה בלבד: שום דבר לא נחסם, וכל מה שהיה נחסם נרשם ביומן."
@@ -137,20 +137,39 @@ static class AppLocker
     var r = Shell.PowerShell($"Import-Module AppLocker; Set-AppLockerPolicy -XmlPolicy '{empty.Replace("'", "''")}' -ErrorAction Stop; 'OK'");
     if (!r.Output.Contains("OK")) return (false, "ניקוי AppLocker נכשל:\n" + r.Output.Trim());
     cfg.AppLockerApplied = false;
-    return (true, "כללי AppLocker הוסרו.");
+    var svc = RestoreService(cfg);
+    return (true, "כללי AppLocker הוסרו." + svc);
   }
 
   /// <summary>שירות זיהוי היישומים (AppIDSvc) חייב לרוץ כדי שהכללים ייאכפו</summary>
-  static void EnsureService()
+  const string SvcKey = @"SYSTEM\CurrentControlSet\Services\AppIDSvc";
+
+  static void EnsureService(Config cfg)
   {
     try
     {
-      using var k = RegOps.Hklm().OpenSubKey(@"SYSTEM\CurrentControlSet\Services\AppIDSvc", true);
+      using var k = RegOps.Hklm().OpenSubKey(SvcKey, true);
+      if (k != null && cfg.AppIdSvcOrigStart == null) cfg.AppIdSvcOrigStart = k.GetValue("Start") is int v ? v : 3;
       k?.SetValue("Start", 2, RegistryValueKind.DWord);
     }
     catch (Exception ex) { Log.Write("AppIDSvc start type: " + ex.Message); }
     Shell.Exe("sc.exe", "start AppIDSvc");
     Shell.Exe("appidtel.exe", "start");
+  }
+
+  /// <summary>בביטול: מחזיר את שירות AppIDSvc למצב שהיה לפני התוכנה (ברירת המחדל של Windows: ידני, עצור)</summary>
+  static string RestoreService(Config cfg)
+  {
+    if (cfg.AppIdSvcOrigStart is not int orig) return "";
+    try
+    {
+      using var k = RegOps.Hklm().OpenSubKey(SvcKey, true);
+      k?.SetValue("Start", orig, RegistryValueKind.DWord);
+    }
+    catch (Exception ex) { Log.Write("AppIDSvc restore: " + ex.Message); return ""; }
+    if (orig != 2) { Shell.Exe("appidtel.exe", "stop"); Shell.Exe("sc.exe", "stop AppIDSvc"); }
+    cfg.AppIdSvcOrigStart = null;
+    return " שירות AppIDSvc הוחזר למצבו המקורי.";
   }
 
   public static string ServiceState()
