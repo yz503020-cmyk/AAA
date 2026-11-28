@@ -32,6 +32,10 @@ public partial class MainWindow
     }
     inner.Children.Add(Btn("רענן רשימה", () => { UsersList = Users.List(); Refresh(); }));
     sp.Children.Add(card);
+    var hide = PolicyCatalog.All.First(p => p.Id == "hide_admins");
+    sp.Children.Add(Card(H2("מסך הכניסה", "\uE77B"),
+      Toggle(hide.Title, hide.Desc, Cfg.Policies.Contains(hide.Id), on => { if (on) Cfg.Policies.Add(hide.Id); else Cfg.Policies.Remove(hide.Id); }, warn: hide.Warning),
+      Small("אותו מתג נמצא גם בלשונית \"מדיניות\" (חשבונות והרשאות). נכנס לתוקף ב\"החל שינויים\".")));
     sp.Children.Add(Card(H2("אין חשבון רגיל?", "\uE8FA"),
       Para("צור חשבון מקומי רגיל דרך הגדרות ← חשבונות ← משתמשים אחרים, או בשורת פקודה של מנהל:"),
       Code("net user תלמיד /add"),
@@ -45,6 +49,11 @@ public partial class MainWindow
     var sp = new StackPanel();
     sp.Children.Add(H1("מדיניות (GPO ורישום)"));
     sp.Children.Add(Para("הגדרות מתוך עורך המדיניות (ועוד כמה ערכי רישום שאינם בו) שסוגרות את הדרכים לבטל או לעקוף חסימה. כיבוי מתג מחזיר את הערך המקורי שהיה במחשב לפני שהתוכנה שינתה אותו."));
+    sp.Children.Add(Card(
+      Para("לכל הגדרה מצוין על מי היא חלה:"),
+      Small("• [חשבון היעד בלבד] – רק על החשבונות שנבחרו בלשונית \"חשבונות יעד\". המנהל לא מושפע."),
+      Small("• [כל המחשב] – Windows שומר את ההגדרה ברמת המחשב, ולכן היא חלה על כל החשבונות, גם עליך כמנהל (מסומן באדום). למשל: הסתרת \"החלף משתמש\", חסימת התקנות MSI למשתמש."),
+      Small("חסימות של חשבון היעד נכנסות לתוקף אחרי שהוא מתנתק ומתחבר מחדש.")));
     sp.Children.Add(Row(
       Btn("סמן את המומלצים", () => { foreach (var p in PolicyCatalog.All.Where(p => p.Recommended)) Cfg.Policies.Add(p.Id); MarkDirty(); Refresh(); }, true, "\uE73E"),
       Btn("כבה הכל", () => { Cfg.Policies.Clear(); MarkDirty(); Refresh(); }, glyph: "\uE711")));
@@ -56,14 +65,17 @@ public partial class MainWindow
       foreach (var p in PolicyCatalog.All.Where(p => p.Group == g))
       {
         var id = p.Id;
-        var scope = p.UserScoped ? "חשבון היעד" : "כל המחשב";
+        var scope = p.UserScoped && p.MachineScoped ? "חשבון היעד + כל המחשב" : p.UserScoped ? "חשבון היעד בלבד" : "כל המחשב";
+        var warn = p.Warning ?? (p.MachineScoped ? "חל על כל המחשב – גם עליך כמנהל" : null);
         inner.Children.Add(Toggle(p.Title, $"[{scope}{(p.Recommended ? "" : " · לא מומלץ כברירת מחדל")}]  {p.Desc}", Cfg.Policies.Contains(id),
-          on => { if (on) Cfg.Policies.Add(id); else Cfg.Policies.Remove(id); }, warn: p.Warning));
+          on => { if (on) Cfg.Policies.Add(id); else Cfg.Policies.Remove(id); }, warn: warn));
       }
       sp.Children.Add(card);
     }
     sp.Children.Add(Card(H2("לא כאן – ובכל זאת מכוסה", "\uE946"),
       Small("PowerShell, הסקריפטים, WSL ועוד – נחסמים לחשבון היעד בלשונית \"רשימה לבנה\" (כלים חסומים), כי אין להם הגדרת GPO אמינה."),
+      Small("סייר הקבצים נשאר פתוח. הקלדת פקודות בשורת הכתובת שלו נחסמת ב\"הסרת חלון הפעלה\" וב\"חסימת הרצת פקודות מתוך הסייר\", והרחבת החיפוש – ב\"הגבלת החיפוש\". וגם אם הוקלדה תוכנה – AppLocker והוואצ'דוג לא יתנו לה לרוץ אם אינה ברשימה הלבנה."),
+      Small("החנות: ב-Windows Pro ההגדרה \"חסימת החנות\" לא עובדת (מיקרוסופט מגבילה אותה ל-Enterprise/Education). החנות נחסמת בפועל ב\"הגבל גם אפליקציות חנות\" בלשונית \"רשימה לבנה\", או בהסרה בלשונית \"ניקוי\"."),
       Small("שינוי שעה ותאריך – משתמש רגיל ב-Windows לא מורשה לשנות שעה ממילא.")));
     return sp;
   }

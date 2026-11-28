@@ -74,3 +74,20 @@
 | שינוי שעה | משתמש רגיל לא מורשה ממילא (SeSystemtimePrivilege) |
 | "Run only specified Windows applications" (RestrictRun / DisallowRun) | **לא בשימוש** – חל רק על מה שנפתח דרך הסייר, קל לעקוף. במקומו AppLocker + Watchdog |
 | App Control for Business (WDAC) | חזק יותר מ-AppLocker ועובד גם ב-Home. מועמד לשלב הבא |
+
+## נוספו (גרסה 0.2)
+
+| שם ההגדרה ב-GPO | היקף | רישום | בתוכנה |
+|---|---|---|---|
+| Don't run specified Windows applications | U | `...\Policies\Explorer\DisallowRun=1` + `DisallowRun\1..N` | ✓ חסימת פקודות מהסייר |
+| Run only specified Windows applications | U | `...\Policies\Explorer\RestrictRun=1` + `RestrictRun\1..N` (מתוך התוכנות המורשות) | ✓ (חלש – לא מומלץ) |
+| Prevent customization of indexed locations | M | `Software\Policies\Microsoft\Windows\Windows Search\PreventModifyingIndexedLocations=1` | ✓ |
+| Do not allow locations on removable drives to be added to libraries | M | `...\Windows Search\DisableRemovableDriveIndexing=1` | ✓ |
+| Turn off display of recent search entries | U | `Software\Policies\Microsoft\Windows\Explorer\DisableSearchBoxSuggestions=1` | ✓ |
+| Settings Page Visibility | M | `...\Policies\Explorer\SettingsPageVisibility=hide:recovery;otherusers;…` | ✓ (לא מומלץ) |
+| Prevent changing desktop background / Themes / Display / Lock taskbar | U | `ActiveDesktop\NoChangingWallPaper`, `NoThemesTab`, `NoDispCPL`, `LockTaskbar`, `NoChangeStartMenu` | ✓ (לא מומלץ) |
+| *(לא GPO)* הסתרת חשבונות במסך הכניסה | M | `Winlogon\SpecialAccounts\UserList\<שם>=0` + `dontdisplaylastusername=1` | ✓ (לא מומלץ) |
+| Remove the networking icon / Prohibit access to Network Connections | U | `HideSCANetwork=1`, `NoNetworkConnections=1` | ✓ (לא מומלץ) |
+| Turn on Mapper I/O / Responder (LLTD) | M | `Software\Policies\Microsoft\Windows\LLTD\EnableLLTDIO=0`, `EnableRspndr=0` | ✓ |
+| Removable Disks / CD / WPD: Deny write access | U | `RemovableStorageDevices\{GUID}\Deny_Write=1` | ✓ (לא מומלץ) |
+| Prevent addition / deletion of printers | U | `NoAddPrinter=1`, `NoDeletePrinter=1` | ✓ |

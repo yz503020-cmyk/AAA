@@ -82,7 +82,7 @@ public partial class MainWindow
     foreach (var t in Whitelist.DenyTools)
     {
       var id = t.Id;
-      dtsp.Children.Add(Toggle(t.Title, t.Recommended ? null : "לא מומלץ כברירת מחדל", Cfg.DenyTools.Contains(id), on => { if (on) Cfg.DenyTools.Add(id); else Cfg.DenyTools.Remove(id); }));
+      dtsp.Children.Add(Toggle(t.Title, t.Desc ?? (t.Recommended ? null : "לא מומלץ כברירת מחדל"), Cfg.DenyTools.Contains(id), on => { if (on) Cfg.DenyTools.Add(id); else Cfg.DenyTools.Remove(id); }));
     }
     sp.Children.Add(dt);
     return sp;

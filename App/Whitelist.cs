@@ -1,7 +1,7 @@
 namespace AAA;
 
 /// <summary>כלי מסוכן בתוך Windows שנחסם למשתמש היעד למרות שתיקיית Windows מותרת</summary>
-public record DenyTool(string Id, string Title, string[] Paths, bool Recommended = true);
+public record DenyTool(string Id, string Title, string[] Paths, bool Recommended = true, string? Desc = null);
 
 /// <summary>
 /// הלוגיקה המשותפת לאפפלוקר ולוואצ'דוג: מה מותר ומה אסור.
@@ -44,8 +44,12 @@ static class Whitelist
     new("lolbins", "כלי עקיפה מוכרים: certutil, bitsadmin, wmic, msbuild, installutil, regsvr32, ftp", new[] {
         Sys("certutil.exe"), Sys("bitsadmin.exe"), Sys(@"wbem\wmic.exe"), Wow(@"wbem\wmic.exe"), @"%WINDIR%\Microsoft.NET\*",
         Sys("regsvr32.exe"), Wow("regsvr32.exe"), Sys("ftp.exe"), Sys("forfiles.exe"), Sys("curl.exe"), Wow("curl.exe"), Sys("tar.exe") }),
-    new("control", "לוח הבקרה ו-MSC", new[] { Sys("control.exe"), Wow("control.exe") }, Recommended: false),
-    new("installers", "כלי התקנה: msiexec, winget, wsreset", new[] { Sys("msiexec.exe"), Wow("msiexec.exe"), Sys("wsreset.exe") }, Recommended: false),
+    new("control", "לוח הבקרה ו-MSC", new[] { Sys("control.exe"), Wow("control.exe") }, Recommended: false,
+      Desc: "לא מומלץ כאן כי זה כבר חסום אחרת: לוח הבקרה וההגדרות – במדיניות \"חסימת לוח הבקרה\", וקובצי MSC – ב\"חסימת כל רכיבי MMC\" וב-mmc שלמעלה. חסימת control.exe עצמו שוברת חלונות קטנים שתוכנות פותחות (למשל הגדרות מדפסת)."),
+    new("installers", "כלי התקנה: msiexec, winget, wsreset", new[] { Sys("msiexec.exe"), Wow("msiexec.exe"), Sys("wsreset.exe") }, Recommended: false,
+      Desc: "לא מומלץ: משתמש רגיל ממילא לא יכול להתקין לכל המחשב, ו-msiexec נדרש לתיקון ועדכון של Office ותוכנות אחרות."),
+    new("bluetooth", "שליחת קבצים בבלוטות' (fsquirt)", new[] { Sys("fsquirt.exe"), Wow("fsquirt.exe") },
+      Desc: "\"שלח אל ← התקן Bluetooth\" – העברת קבצים מהמחשב ואליו בלי USB."),
     new("remote", "שליטה מרחוק: mstsc, quickassist, msra", new[] { Sys("mstsc.exe"), Sys("quickassist.exe"), Sys("msra.exe") }),
     new("wsl", "WSL / bash", new[] { Sys("wsl.exe"), Sys("bash.exe"), Sys("wslconfig.exe") }),
   };

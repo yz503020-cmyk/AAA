@@ -16,6 +16,7 @@ public partial class MainWindow : Window
   bool _dirty;
   bool _busy;
   bool _adminWarned;
+  bool _machineWarned;
   int _sel;
   string _glyph = "";
 
@@ -294,6 +295,13 @@ public partial class MainWindow : Window
       if (!Confirm($"חשבונות מנהל מסומנים כחשבון יעד: {string.Join(", ", adminTargets)}" + (meToo ? "\n(כולל החשבון שאתה מחובר אליו עכשיו)" : "") +
         $"\n\nהחסימות יחולו עליהם. התוכנה עצמה תישאר פתוחה תמיד מ-{Install.Dir} (קיצור דרך בתפריט התחל ובשולחן העבודה), כך שתמיד אפשר לחזור ול\"ביטול הכל\".\n\nלהמשיך?")) return;
       _adminWarned = true;
+    }
+    var machineWide = PolicyCatalog.All.Where(p => p.MachineScoped && Cfg.Policies.Contains(p.Id)).Select(p => p.Title).ToList();
+    if (machineWide.Count > 0 && !_machineWarned)
+    {
+      if (!Confirm("שים לב: ההגדרות הבאות חלות על כל המחשב – גם על החשבון שלך כמנהל ועל כל חשבון אחר:\n\n" +
+        string.Join("\n", machineWide.Select(t => "• " + t)) + "\n\nלהמשיך?")) return;
+      _machineWarned = true;
     }
     if (!Install.IsRunningInstalled() && Cfg.TargetSids.Contains(Users.CurrentSid()))
     { Say($"החשבון שלך מסומן כחשבון יעד, אבל התוכנה לא רצה מתיקיית ההתקנה ({Install.Exe}). סגור ופתח אותה משם, ואז החל שוב."); return; }
