@@ -195,6 +195,17 @@ public class Config
   public bool WatchdogEnabled { get; set; }
   public bool WatchdogLearning { get; set; } = true;
 
+  /// <summary>חסימת קבצים לפי סוג (חתימה פנימית) – דרך שירות הוואצ'דוג</summary>
+  public bool FileTypesEnabled { get; set; }
+  /// <summary>מצב למידה: רק רושם ביומן, לא נועל</summary>
+  public bool FileTypesLearning { get; set; } = true;
+  /// <summary>לחסום בכל חשבונות המחשב (כולל מנהל), ולא רק בחשבונות היעד</summary>
+  public bool FileTypesAllAccounts { get; set; }
+  /// <summary>מזהי הקבוצות החסומות: images / video / audio</summary>
+  public HashSet<string> BlockedFileGroups { get; set; } = new();
+  /// <summary>סיומות נוספות לחסימה (לפי שם הסיומת), למשל exe, iso</summary>
+  public List<string> BlockedExtra { get; set; } = new();
+
   /// <summary>חסימות "כלים מסוכנים" בתוך תיקיית Windows (לפי מזהה)</summary>
   public HashSet<string> DenyTools { get; set; } = new();
   /// <summary>קידומות שמות חבילות (WindowsApps) שמותרות במצב מחמיר</summary>

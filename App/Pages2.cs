@@ -174,11 +174,38 @@ public partial class MainWindow
     foreach (var e in Watchdog.ReadBlocked(500)) hits.Add(new LogHit(e.Time, e.User, e.Path, e.Killed, "וואצ'דוג", e.Reason));
     foreach (var h in _alHits ?? new())
       if (!string.IsNullOrEmpty(h.Path)) hits.Add(new LogHit(h.Time, h.User, h.Path, !h.WouldBlock, "AppLocker", ""));
-    if (hits.Count == 0)
+
+    // קבצים שנחסמו לפי סוג – בנפרד, בלי כפתורי "אשר/התר" (אלה מתירים הרצת תוכנות, לא פתיחת קבצים)
+    var ftHits = hits.Where(h => FileTypes.IsFileTypeReason(h.Reason)).ToList();
+    hits = hits.Where(h => !FileTypes.IsFileTypeReason(h.Reason)).ToList();
+
+    if (hits.Count == 0 && ftHits.Count == 0)
     {
       sp.Children.Add(Card(Small("אין רשומות. היומן מתמלא כשחשבון יעד מפעיל משהו שלא ברשימה (במצב בדיקה / למידה – רק נרשם).")));
       return sp;
     }
+
+    if (ftHits.Count > 0)
+    {
+      var latest = ftHits.GroupBy(h => h.Path, StringComparer.OrdinalIgnoreCase).Select(g => g.OrderByDescending(x => x.Time).First())
+        .OrderByDescending(x => x.Time).Take(100).ToList();
+      var fc = Card(H2($"קבצים שנחסמו לפי סוג ({latest.Count})", ""),
+        Small("קבצים שנחסמו בלשונית \"סוגי קבצים\". \"שחרר\" מסיר את הנעילה מהקובץ הזה בלבד – קובץ חדש מאותו סוג ייחסם שוב."));
+      var fsp = (StackPanel)fc.Child;
+      foreach (var f in latest)
+      {
+        var main = new StackPanel();
+        main.Children.Add(Small($"{f.Time:dd/MM HH:mm} · {f.User} · {f.Reason} · {(f.Blocked ? "ננעל" : "היה ננעל (מצב בדיקה)")}"));
+        main.Children.Add(PathText(f.Path));
+        var fpath = f.Path;
+        var acts = new List<UIElement>();
+        if (f.Blocked && FileTypes.IsLocked(fpath)) acts.Add(Btn("שחרר", () => { Say(FileTypes.UnlockOne(fpath)); Refresh(); }, glyph: ""));
+        else if (f.Blocked) acts.Add(Small("שוחרר", Muted));
+        fsp.Children.Add(TableRow(main, acts.ToArray()));
+      }
+      sp.Children.Add(fc);
+    }
+    if (hits.Count == 0) return sp;
 
     var groups = hits.GroupBy(h => GroupKey(h.Path), StringComparer.OrdinalIgnoreCase)
       .Select(g => (key: g.Key, items: g.ToList(), last: g.Max(x => x.Time)))
@@ -288,6 +315,7 @@ public partial class MainWindow
         if (!Confirm("לבטל את כל החסימות עכשיו?")) return;
         Cfg.Policies.Clear(); Cfg.AppLockerEnabled = false; Cfg.WatchdogEnabled = false;
         Cfg.UsbOneAtATime = false; Cfg.Watermark = false; Cfg.SelfMode = 0;
+        Cfg.FileTypesEnabled = false;
         foreach (var u in UsersList.Where(u => u.HasProfile))
         {
           if (Cfg.DesktopLocked.Contains(u.Sid)) UserFiles.LockCreate(u, new[] { UserFiles.Desktop(u) }, false);
