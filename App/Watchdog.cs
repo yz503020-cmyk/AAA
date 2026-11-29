@@ -93,6 +93,7 @@ static class Watchdog
         if (t % 10 == 0) Reload(st);
         if (st.Cfg.WatchdogEnabled && st.Targets.Count > 0) Scan(st);
         if (t % 8 == 0 && st.Cfg.UsbOneAtATime) UsbOne(st);
+        if (t % 12 == 0 && st.Cfg.FileTypesEnabled) FileTypes.RefreshDrives();
       }
       catch (Exception ex) { Log.Write("Watchdog loop: " + ex.Message); }
       ct.WaitHandle.WaitOne(250);

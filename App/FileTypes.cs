@@ -176,15 +176,74 @@ static class FileTypes
   static HashSet<string> _extra = new();
   static volatile bool _learning;
 
+  static readonly string[] SkipRoots =
+  {
+    Environment.GetFolderPath(Environment.SpecialFolder.Windows) + "\\",
+    Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) + "\\",
+    Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) + "\\",
+    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Microsoft") + "\\", // תמונות חשבון וכו'
+    AppPaths.Root + "\\",
+  };
+
+  /// <summary>חלקי נתיב שלא נוגעים בהם: תמונות ש-Windows עצמה צריכה (רקע, מטמון סמלים/תמונות ממוזערות, אריחים),
+  /// ותיקיית "מידע מהטכנאי" – הקבצים שהמנהל משאיר למשתמש בלשונית "משתמש ו-USB"</summary>
+  static readonly string[] SkipParts =
+  {
+    @"\AppData\Local\Microsoft\Windows\",        // Explorer: thumbcache, iconcache, WebCache, INetCache של המערכת
+    @"\AppData\Roaming\Microsoft\Windows\Themes\", // תמונת הרקע (TranscodedWallpaper)
+    @"\AppData\Local\Microsoft\Windows\Themes\",
+    @"\AppData\Roaming\Microsoft\Windows\AccountPictures\",
+    @"\AppData\Local\ConnectedDevicesPlatform\",
+    @"\AppData\Local\Packages\Microsoft.Windows.ContentDeliveryManager_", // Spotlight
+    @"\AppData\Local\Packages\MicrosoftWindows.Client.", // תפריט התחל / שורת המשימות
+    @"\AppData\Local\Packages\Microsoft.Windows.StartMenuExperienceHost_",
+    @"\AppData\Local\Packages\Microsoft.Windows.ShellExperienceHost_",
+    @"\Users\Public\AccountPictures\",
+    @"\Users\Default\",
+    @"\System Volume Information\",
+    @"\$Recycle.Bin\",
+    "\\" + UserFiles.FolderName + "\\",
+  };
+
   static bool Skip(string path)
   {
-    var win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-    var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-    var pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-    return path.StartsWith(win, StringComparison.OrdinalIgnoreCase)
-        || path.StartsWith(pf, StringComparison.OrdinalIgnoreCase)
-        || path.StartsWith(pf86, StringComparison.OrdinalIgnoreCase)
-        || path.StartsWith(AppPaths.Root, StringComparison.OrdinalIgnoreCase);
+    foreach (var r in SkipRoots) if (path.StartsWith(r, StringComparison.OrdinalIgnoreCase)) return true;
+    foreach (var p in SkipParts) if (path.Contains(p, StringComparison.OrdinalIgnoreCase)) return true;
+    return false;
+  }
+
+  /// <summary>האם הרשומה ביומן החסימות שייכת לחסימת סוגי קבצים (ולא לחסימת תוכנה)</summary>
+  public static bool IsFileTypeReason(string reason) =>
+    reason.StartsWith("סוג קובץ", StringComparison.Ordinal) || reason.StartsWith("סיומת", StringComparison.Ordinal);
+
+  /// <summary>משחרר קובץ אחד (מסיר את דחיית הקריאה שהוספנו לכל החשבונות)</summary>
+  public static string UnlockOne(string path)
+  {
+    try
+    {
+      var fi = new FileInfo(path);
+      if (!fi.Exists) return "הקובץ כבר לא קיים.";
+      var sec = fi.GetAccessControl();
+      int n = 0;
+      foreach (FileSystemAccessRule r in sec.GetAccessRules(true, false, typeof(SecurityIdentifier)))
+        if (r.AccessControlType == AccessControlType.Deny && (r.FileSystemRights & FileSystemRights.ReadData) != 0 && r.IdentityReference.Value.StartsWith("S-1-5-21"))
+        { sec.RemoveAccessRuleSpecific(r); n++; }
+      fi.SetAccessControl(sec);
+      return n > 0 ? "הקובץ שוחרר." : "הקובץ לא היה נעול.";
+    }
+    catch (Exception ex) { return "השחרור נכשל: " + ex.Message; }
+  }
+
+  /// <summary>האם הקובץ נעול כרגע לקריאה (על ידינו)</summary>
+  public static bool IsLocked(string path)
+  {
+    try
+    {
+      foreach (FileSystemAccessRule r in new FileInfo(path).GetAccessControl().GetAccessRules(true, false, typeof(SecurityIdentifier)))
+        if (r.AccessControlType == AccessControlType.Deny && (r.FileSystemRights & FileSystemRights.ReadData) != 0) return true;
+    }
+    catch { }
+    return false;
   }
 
   /// <summary>(מחדש) מפעיל את המאזין לפי ההגדרות. נקרא מתוך הוואצ'דוג כשההגדרות משתנות.</summary>
@@ -203,35 +262,66 @@ static class FileTypes
     _running = true;
     _worker = new Thread(Worker) { IsBackground = true, Name = "filetypes" };
     _worker.Start();
-
-    foreach (var d in DriveInfo.GetDrives())
-    {
-      try
-      {
-        if (!d.IsReady) continue;
-        if (d.DriveType != DriveType.Fixed && d.DriveType != DriveType.Removable) continue;
-        var w = new FileSystemWatcher(d.RootDirectory.FullName)
-        {
-          IncludeSubdirectories = true,
-          NotifyFilter = NotifyFilters.FileName,
-          InternalBufferSize = 64 * 1024,
-        };
-        w.Created += (_, e) => _queue.TryAdd(e.FullPath);
-        w.Renamed += (_, e) => _queue.TryAdd(e.FullPath);
-        w.Error += (_, e) => Log.Write("FileTypes watcher error: " + e.GetException().Message);
-        w.EnableRaisingEvents = true;
-        _watchers.Add(w);
-      }
-      catch (Exception ex) { Log.Write("FileTypes watch " + d.Name + ": " + ex.Message); }
-    }
+    RefreshDrives();
     Log.Write($"FileTypes started: drives={_watchers.Count} sids={_sids.Length} groups={_groups.Count} extra={_extra.Count} learning={_learning}");
+  }
+
+  /// <summary>
+  /// מוסיף מאזין לכל כונן שחובר (גם דיסק-און-קי שחובר אחרי ההפעלה) ומסיר מאזינים של כוננים שנותקו.
+  /// רק NTFS / ReFS – בכוננים בלי הרשאות (FAT / exFAT) אי אפשר לנעול קובץ.
+  /// נקרא מהוואצ'דוג כל כמה שניות.
+  /// </summary>
+  public static void RefreshDrives()
+  {
+    if (!_running) return;
+    lock (_watchers)
+    {
+      var ready = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+      foreach (var d in DriveInfo.GetDrives())
+      {
+        try
+        {
+          if (!d.IsReady) continue;
+          if (d.DriveType != DriveType.Fixed && d.DriveType != DriveType.Removable) continue;
+          if (d.DriveFormat != "NTFS" && d.DriveFormat != "ReFS") continue;
+          ready.Add(d.RootDirectory.FullName);
+        }
+        catch { }
+      }
+      foreach (var w in _watchers.Where(w => !ready.Contains(w.Path)).ToList())
+      {
+        try { w.EnableRaisingEvents = false; w.Dispose(); } catch { }
+        _watchers.Remove(w);
+      }
+      foreach (var root in ready.Where(r => !_watchers.Any(w => w.Path.Equals(r, StringComparison.OrdinalIgnoreCase))))
+      {
+        try
+        {
+          var w = new FileSystemWatcher(root)
+          {
+            IncludeSubdirectories = true,
+            NotifyFilter = NotifyFilters.FileName,
+            InternalBufferSize = 64 * 1024,
+          };
+          w.Created += (_, e) => _queue.TryAdd(e.FullPath);
+          w.Renamed += (_, e) => _queue.TryAdd(e.FullPath);
+          w.Error += (_, e) => Log.Write("FileTypes watcher error: " + e.GetException().Message);
+          w.EnableRaisingEvents = true;
+          _watchers.Add(w);
+        }
+        catch (Exception ex) { Log.Write("FileTypes watch " + root + ": " + ex.Message); }
+      }
+    }
   }
 
   public static void Stop()
   {
-    foreach (var w in _watchers) { try { w.EnableRaisingEvents = false; w.Dispose(); } catch { } }
-    _watchers.Clear();
     _running = false;
+    lock (_watchers)
+    {
+      foreach (var w in _watchers) { try { w.EnableRaisingEvents = false; w.Dispose(); } catch { } }
+      _watchers.Clear();
+    }
     try { _worker?.Join(1500); } catch { }
     _worker = null;
     while (_queue.TryTake(out _)) { }
@@ -279,6 +369,12 @@ static class FileTypes
       var fi = new FileInfo(AppPaths.BlockedLog);
       if (fi.Exists && fi.Length > 1_000_000) { File.Delete(AppPaths.BlockedLog + ".old"); fi.MoveTo(AppPaths.BlockedLog + ".old"); }
       var sid = _sids.Length > 0 ? _sids[0] : "";
+      try
+      {
+        var owner = new FileInfo(path).GetAccessControl().GetOwner(typeof(SecurityIdentifier))?.Value;
+        if (owner != null && _sids.Contains(owner)) sid = owner;
+      }
+      catch { }
       File.AppendAllText(AppPaths.BlockedLog,
         $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}\t{sid}\t{(locked ? "נסגר" : "למידה")}\t{reason}\t{path}{Environment.NewLine}", Encoding.UTF8);
     }

@@ -54,25 +54,25 @@ public partial class MainWindow : Window
     _groups = new()
     {
       new("בית", "\uE80F", new PageDef[] { new("מצב ואבטחה", "\uE83D", PageStatus) }),
-      new("חשבונות יעד", "\uE716", new PageDef[] { new("חשבונות יעד", "\uE716", PageUsers) }),
+      new("חשבונות יעד", "\uE77B", new PageDef[] { new("חשבונות יעד", "\uE77B", PageUsers) }),
       new("תוכנות", "\uE71D", new PageDef[]
       {
         new("תוכנות מורשות", "\uE71D", PageApps),
-        new("רשימה לבנה", "\uE73E", PageWhitelist),
-        new("יומן חסימות", "\uE7BA", PageLog),
+        new("רשימה לבנה", "\uE72E", PageWhitelist),
+        new("יומן חסימות", "\uE81C", PageLog),
       }),
       new("סוגי קבצים", "\uE8B7", new PageDef[] { new("סוגי קבצים", "\uE8B7", PageFileTypes) }),
-      new("חסימות מערכת", "\uE90F", new PageDef[]
+      new("חסימות מערכת", "\uE72E", new PageDef[]
       {
-        new("מדיניות GPO", "\uE90F", PagePolicies),
-        new("ביוס ו-WinRE", "\uE7F4", PageRecovery),
+        new("מדיניות GPO", "\uE713", PagePolicies),
+        new("ביוס ו-WinRE", "\uE90F", PageRecovery),
         new("ניקוי Windows", "\uE74D", PageDebloat),
       }),
-      new("משתמש ו-USB", "\uE77B", new PageDef[] { new("התאמות למשתמש", "\uE77B", PageUserExtras) }),
+      new("משתמש ו-USB", "\uE88E", new PageDef[] { new("התאמות למשתמש", "\uE77B", PageUserExtras) }),
       new("הגדרות", "\uE713", new PageDef[]
       {
         new("אודות והגדרות", "\uE946", PageAbout),
-        new("ביטול הכל", "\uE74D", PageRemoveAll),
+        new("ביטול הכל", "\uE7A7", PageRemoveAll),
       }),
     };
 
