@@ -10,7 +10,14 @@ public partial class MainWindow
   // ===================== מצב נוכחי וסטטוס אבטחה =====================
   int _statusUser = -1;
 
-  void GoTo(string title) { int i = _pages.FindIndex(p => p.Title == title); if (i >= 0) Select(i); }
+  void GoTo(string title)
+  {
+    for (int g = 0; g < _groups.Count; g++)
+    {
+      int s = Array.FindIndex(_groups[g].Subs, p => p.Title == title);
+      if (s >= 0) { _sel = g; foreach (var pt in _paints) pt(); _sub = s; Refresh(); return; }
+    }
+  }
 
   static bool OpsActive(IEnumerable<RegOp> ops, RegistryKey? root)
   {
@@ -158,6 +165,7 @@ public partial class MainWindow
       ("AllowProgramFiles", "מצב הרשימה (מחמיר/רגיל)"), ("AppLockerEnabled", "הפעלת AppLocker"), ("AppLockerAuditOnly", "מצב AppLocker (בדיקה/אכיפה)"),
       ("AppLockerStrictPackaged", "הגבלת אפליקציות חנות"), ("WatchdogEnabled", "הפעלת הוואצ'דוג"), ("WatchdogLearning", "מצב למידה של הוואצ'דוג"),
       ("SelfMode", "מצב AAA בחשבון היעד"), ("UsbOneAtATime", "USB אחד בכל פעם"), ("Watermark", "סימן מים"), ("WatermarkText", "טקסט סימן המים"),
+      ("FileTypesEnabled", "חסימת קבצים לפי סוג"), ("FileTypesLearning", "מצב בדיקה (סוגי קבצים)"), ("FileTypesAllAccounts", "סוגי קבצים – על כל המחשב"),
     };
     foreach (var (name, label) in simple)
     {

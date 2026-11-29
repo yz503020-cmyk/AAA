@@ -32,7 +32,9 @@ public partial class MainWindow : Window
   static Brush Rgb(byte r, byte g, byte b) { var x = new SolidColorBrush(Color.FromRgb(r, g, b)); x.Freeze(); return x; }
 
   record PageDef(string Title, string Glyph, Func<UIElement> Build);
-  readonly List<PageDef> _pages;
+  record Group(string Title, string Glyph, PageDef[] Subs);
+  readonly List<Group> _groups;
+  int _sub;
   readonly List<Action> _paints = new();
 
   public MainWindow()
@@ -49,19 +51,29 @@ public partial class MainWindow : Window
     Cfg = Config.Load();
     try { UsersList = Users.List(); } catch (Exception ex) { Log.Write("Users.List: " + ex.Message); }
 
-    _pages = new()
+    _groups = new()
     {
-      new("חשבונות יעד", "", PageUsers),
-      new("מדיניות GPO", "", PagePolicies),
-      new("ביוס ו-WinRE", "", PageRecovery),
-      new("ניקוי Windows", "", PageDebloat),
-      new("תוכנות מורשות", "", PageApps),
-      new("רשימה לבנה", "", PageWhitelist),
-      new("מצב ואבטחה", "\uE83D", PageStatus),
-      new("התאמות למשתמש", "\uE77B", PageUserExtras),
-      new("אודות והגדרות", "\uE946", PageAbout),
-      new("יומן חסימות", "", PageLog),
-      new("ביטול הכל", "", PageRemoveAll),
+      new("בית", "\uE80F", new PageDef[] { new("מצב ואבטחה", "\uE83D", PageStatus) }),
+      new("חשבונות יעד", "\uE716", new PageDef[] { new("חשבונות יעד", "\uE716", PageUsers) }),
+      new("תוכנות", "\uE71D", new PageDef[]
+      {
+        new("תוכנות מורשות", "\uE71D", PageApps),
+        new("רשימה לבנה", "\uE73E", PageWhitelist),
+        new("יומן חסימות", "\uE7BA", PageLog),
+      }),
+      new("סוגי קבצים", "\uE8B7", new PageDef[] { new("סוגי קבצים", "\uE8B7", PageFileTypes) }),
+      new("חסימות מערכת", "\uE90F", new PageDef[]
+      {
+        new("מדיניות GPO", "\uE90F", PagePolicies),
+        new("ביוס ו-WinRE", "\uE7F4", PageRecovery),
+        new("ניקוי Windows", "\uE74D", PageDebloat),
+      }),
+      new("משתמש ו-USB", "\uE77B", new PageDef[] { new("התאמות למשתמש", "\uE77B", PageUserExtras) }),
+      new("הגדרות", "\uE713", new PageDef[]
+      {
+        new("אודות והגדרות", "\uE946", PageAbout),
+        new("ביטול הכל", "\uE74D", PageRemoveAll),
+      }),
     };
 
     // ----- סרגל עליון -----
@@ -91,10 +103,10 @@ public partial class MainWindow : Window
     var mute = Rgb(107, 114, 128);
     var selBg = Rgb(239, 246, 255);
     var hoverBg = Rgb(243, 244, 246);
-    for (int i = 0; i < _pages.Count; i++)
+    for (int i = 0; i < _groups.Count; i++)
     {
       int k = i;
-      var p = _pages[i];
+      var p = _groups[i];
       var ic = Theme.Glyph(p.Glyph, 20, mute);
       var tx = new TextBlock { Text = p.Title, FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = mute, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
       var col = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -135,7 +147,7 @@ public partial class MainWindow : Window
     root.Children.Add(_host);
     Content = root;
 
-    Select(Cfg.TargetSids.Count == 0 ? 0 : 1);
+    Select(Cfg.TargetSids.Count == 0 ? 1 : 0);
     SetStatus(null);
     Closing += (_, e) =>
     {
@@ -147,20 +159,33 @@ public partial class MainWindow : Window
   void Select(int k)
   {
     _sel = k;
+    _sub = 0;
     foreach (var p in _paints) p();
     Refresh();
   }
 
   internal void Refresh()
   {
-    var p = _pages[_sel];
+    var grp = _groups[_sel];
+    if (_sub < 0 || _sub >= grp.Subs.Length) _sub = 0;
+    var p = grp.Subs[_sub];
     _glyph = p.Glyph;
     UIElement body;
     try { body = p.Build(); }
     catch (Exception ex) { body = Para("שגיאה בטעינת הדף: " + ex.Message, Warn); Log.Write("Page: " + ex); }
+
+    UIElement content = body;
+    if (grp.Subs.Length > 1)
+    {
+      var stack = new StackPanel();
+      stack.Children.Add(Dialogs.Segment(grp.Subs.Select(s => s.Title).ToArray(), _sub, k => { _sub = k; Refresh(); }));
+      if (body is FrameworkElement fb) fb.Margin = new Thickness(0, 12, 0, 0);
+      stack.Children.Add(body);
+      content = stack;
+    }
     double off = (_host.Content as ScrollViewer)?.VerticalOffset ?? 0;
-    var sv = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-    if (body is FrameworkElement fe) fe.Margin = new Thickness(28, 22, 28, 22);
+    var sv = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    if (content is FrameworkElement fe) fe.Margin = new Thickness(28, 22, 28, 22);
     _host.Content = sv;
     if (off > 0) sv.Loaded += (_, _) => sv.ScrollToVerticalOffset(off);
   }
@@ -352,8 +377,9 @@ public partial class MainWindow : Window
       if (Cfg.AppLockerEnabled) msgs.Add(AppLocker.Apply(Cfg).msg);
       else if (Cfg.AppLockerApplied) msgs.Add(AppLocker.Clear(Cfg).msg);
       Cfg.Save();
-      if (Cfg.WatchdogEnabled || Cfg.UsbOneAtATime) msgs.Add(Watchdog.Install());
+      if (Cfg.WatchdogEnabled || Cfg.UsbOneAtATime || Cfg.FileTypesEnabled) msgs.Add(Watchdog.Install());
       else if (Watchdog.IsInstalled()) msgs.Add(Watchdog.Uninstall());
+      if (!Cfg.FileTypesEnabled) { var u = FileTypes.UnlockAll(); if (!u.StartsWith("אין")) msgs.Add(u); }
       msgs.Add(Agent.Sync(Cfg));
       Cfg.Save();
     }));

@@ -110,6 +110,8 @@ static class Watchdog
     st.Targets = new HashSet<string>(st.Cfg.TargetSids, StringComparer.OrdinalIgnoreCase);
     st.Seen.Clear();
     Log.Write($"Watchdog config: enabled={st.Cfg.WatchdogEnabled} learning={st.Cfg.WatchdogLearning} targets={st.Targets.Count} allow={st.Rules.Allow.Count}");
+    try { FileTypes.Apply(st.Cfg, st.Cfg.TargetSids, Users.List()); }
+    catch (Exception ex) { Log.Write("FileTypes.Apply: " + ex.Message); }
   }
 
   static void Scan(State st)
@@ -256,6 +258,6 @@ sealed class WatchdogService : ServiceBase
     _thread.Start();
   }
 
-  protected override void OnStop() { _cts?.Cancel(); _thread?.Join(3000); }
+  protected override void OnStop() { FileTypes.Stop(); _cts?.Cancel(); _thread?.Join(3000); }
   protected override void OnShutdown() => OnStop();
 }

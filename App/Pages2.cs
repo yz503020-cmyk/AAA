@@ -288,6 +288,7 @@ public partial class MainWindow
         if (!Confirm("לבטל את כל החסימות עכשיו?")) return;
         Cfg.Policies.Clear(); Cfg.AppLockerEnabled = false; Cfg.WatchdogEnabled = false;
         Cfg.UsbOneAtATime = false; Cfg.Watermark = false; Cfg.SelfMode = 0;
+        Cfg.FileTypesEnabled = false;
         foreach (var u in UsersList.Where(u => u.HasProfile))
         {
           if (Cfg.DesktopLocked.Contains(u.Sid)) UserFiles.LockCreate(u, new[] { UserFiles.Desktop(u) }, false);
