@@ -61,7 +61,6 @@ public partial class MainWindow : Window
         new("רשימה לבנה", "\uE72E", PageWhitelist),
         new("יומן חסימות", "\uE81C", PageLog),
       }),
-      new("סוגי קבצים", "\uE8B7", new PageDef[] { new("סוגי קבצים", "\uE8B7", PageFileTypes) }),
       new("חסימות מערכת", "\uE72E", new PageDef[]
       {
         new("מדיניות GPO", "\uE713", PagePolicies),
@@ -377,9 +376,8 @@ public partial class MainWindow : Window
       if (Cfg.AppLockerEnabled) msgs.Add(AppLocker.Apply(Cfg).msg);
       else if (Cfg.AppLockerApplied) msgs.Add(AppLocker.Clear(Cfg).msg);
       Cfg.Save();
-      if (Cfg.WatchdogEnabled || Cfg.UsbOneAtATime || Cfg.FileTypesEnabled) msgs.Add(Watchdog.Install());
+      if (Cfg.WatchdogEnabled || Cfg.UsbOneAtATime) msgs.Add(Watchdog.Install());
       else if (Watchdog.IsInstalled()) msgs.Add(Watchdog.Uninstall());
-      if (!Cfg.FileTypesEnabled) { var u = FileTypes.UnlockAll(); if (!u.StartsWith("אין")) msgs.Add(u); }
       msgs.Add(Agent.Sync(Cfg));
       Cfg.Save();
     }));

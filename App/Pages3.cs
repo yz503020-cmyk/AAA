@@ -160,19 +160,11 @@ public partial class MainWindow
     foreach (var a in saved.Allowed.Where(a => !Cfg.Allowed.Any(b => K(b) == K(a))).ToList()) { var x = a; l.Add(($"היתר הוסר: {x.Path}", c => c.Allowed.Add(x))); }
     foreach (var p in Cfg.AllowedPackages.Except(saved.AllowedPackages, StringComparer.OrdinalIgnoreCase).ToList()) { var x = p; l.Add(($"אפליקציית חנות הותרה: {x}", c => c.AllowedPackages.Remove(x))); }
     foreach (var p in saved.AllowedPackages.Except(Cfg.AllowedPackages, StringComparer.OrdinalIgnoreCase).ToList()) { var x = p; l.Add(($"אפליקציית חנות הוסרה: {x}", c => c.AllowedPackages.Add(x))); }
-    foreach (var g in Cfg.BlockedFileGroups.Except(saved.BlockedFileGroups).ToList()) { var x = g; l.Add(($"סוג קובץ נחסם: {FileTypes.GroupTitle(x)}", c => c.BlockedFileGroups.Remove(x))); }
-    foreach (var g in saved.BlockedFileGroups.Except(Cfg.BlockedFileGroups).ToList()) { var x = g; l.Add(($"סוג קובץ שוחרר: {FileTypes.GroupTitle(x)}", c => c.BlockedFileGroups.Add(x))); }
-    if (!Cfg.BlockedExtra.SequenceEqual(saved.BlockedExtra))
-    {
-      var old = saved.BlockedExtra.ToList();
-      l.Add(($"סיומות נוספות: {string.Join(", ", Cfg.BlockedExtra)} (היה: {string.Join(", ", old)})", c => c.BlockedExtra = old.ToList()));
-    }
     var simple = new (string name, string label)[]
     {
       ("AllowProgramFiles", "מצב הרשימה (מחמיר/רגיל)"), ("AppLockerEnabled", "הפעלת AppLocker"), ("AppLockerAuditOnly", "מצב AppLocker (בדיקה/אכיפה)"),
       ("AppLockerStrictPackaged", "הגבלת אפליקציות חנות"), ("WatchdogEnabled", "הפעלת הוואצ'דוג"), ("WatchdogLearning", "מצב למידה של הוואצ'דוג"),
       ("SelfMode", "מצב AAA בחשבון היעד"), ("UsbOneAtATime", "USB אחד בכל פעם"), ("Watermark", "סימן מים"), ("WatermarkText", "טקסט סימן המים"),
-      ("FileTypesEnabled", "חסימת קבצים לפי סוג"), ("FileTypesLearning", "מצב בדיקה (סוגי קבצים)"), ("FileTypesAllAccounts", "סוגי קבצים – על כל המחשב"),
     };
     foreach (var (name, label) in simple)
     {
