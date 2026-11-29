@@ -130,7 +130,7 @@ public partial class MainWindow
 
   // ===================== אודות והגדרות =====================
   const string RepoUrl = "https://github.com/yz503020-cmyk/AAA";
-  const string ForumUrl = "https://mitmachim.top/user/%D7%94%D7%A0%D7%A0%D7%99-%D7%94%D7%A2%D7%A0%D7%99";
+  const string ForumUrl = "https://mitmachim.top/topic/103335/%D7%9C%D7%94%D7%95%D7%A8%D7%93%D7%94-%D7%97%D7%93%D7%A9-%D7%97%D7%A1%D7%99%D7%9E%D7%AA-%D7%9E%D7%97%D7%A9%D7%91-%D7%91%D7%94%D7%AA%D7%90%D7%9E%D7%94-%D7%90%D7%99%D7%A9%D7%99%D7%AA-%D7%9E%D7%9C%D7%90%D7%94";
 
   static Version CurrentVersion => typeof(MainWindow).Assembly.GetName().Version ?? new Version(0, 0);
 
@@ -143,8 +143,7 @@ public partial class MainWindow
       Row(Btn("בדוק עדכונים", async () => await CheckUpdate(), true, ""),
           Btn("דף ההורדות", () => OpenUrl(RepoUrl + "/releases"), glyph: "")),
       Para("תמיכה ויצירת קשר:", Ink, 13),
-      Row(Btn("פורום מתמחים טופ – הנני העני", () => OpenUrl(ForumUrl), glyph: ""),
-          Btn("דיווח על תקלה / בקשה (GitHub)", () => OpenUrl(RepoUrl + "/issues"), glyph: ""))));
+      Row(Btn("מתמחים טופ", () => OpenUrl(ForumUrl), glyph: ""))));
 
     // ----- AAA בחשבון היעד -----
     var self = Card(H2("AAA בחשבון היעד (אחרי שהחסימה מוחלת)", ""),
