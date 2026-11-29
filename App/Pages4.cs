@@ -64,8 +64,8 @@ public partial class MainWindow
           fsp.Children.Add(TableRow(PathText(Path.GetFileName(f)), Btn("מחק", () => { if (Confirm("למחוק את " + Path.GetFileName(ff) + "?")) { try { File.Delete(ff); } catch (Exception ex) { Say(ex.Message); } Refresh(); } }, glyph: "")));
         }
       bool prot = UserFiles.IsProtected(uu);
-      fsp.Children.Add(Toggle("נעל את הקבצים מפני מחיקה, שינוי והעברה", "המשתמש יוכל לפתוח ולקרוא אותם בלבד. חל מיד (לא מחכה ל\"החל שינויים\"). שאר הקבצים שלו על שולחן העבודה לא מושפעים.", prot,
-        on => { Say(UserFiles.Protect(uu, on)); Refresh(); }, dirty: false, tip: "המשתמש יוכל רק לפתוח את הקבצים, לא למחוק או לשנות. פועל מיד."));
+      fsp.Children.Add(Toggle("נעל את הקבצים מפני מחיקה, שינוי והעברה", null, prot,
+        on => { Say(UserFiles.Protect(uu, on)); Refresh(); }, dirty: false, tip: Tips.ProtectFiles));
     }
     sp.Children.Add(files);
 
@@ -82,14 +82,14 @@ public partial class MainWindow
         Say(UserFiles.LockCreate(uu, new[] { UserFiles.Desktop(uu) }, on));
         SaveImmediateFlags(c => { c.DesktopLocked.Remove(uu.Sid); if (on) c.DesktopLocked.Add(uu.Sid); });
         Refresh();
-      }, dirty: false, tip: "המשתמש לא יוכל ליצור קבצים חדשים על שולחן העבודה. פועל מיד."));
-      wsp.Children.Add(Toggle($"חסום יצירת קבצים בכל התיקיות האישיות של {uu.Name}", "שולחן העבודה, מסמכים, הורדות, תמונות, מוזיקה, וידאו. ", pl, on =>
+      }, dirty: false, tip: Tips.DesktopLock));
+      wsp.Children.Add(Toggle($"חסום יצירת קבצים בכל התיקיות האישיות של {uu.Name}", null, pl, on =>
       {
         Say(UserFiles.LockCreate(uu, UserFiles.PersonalFolders(uu), on));
         SaveImmediateFlags(c => { c.ProfileLocked.Remove(uu.Sid); if (on) c.ProfileLocked.Add(uu.Sid); });
         Refresh();
       }, dirty: false, warn: "וורד ותוכנות אחרות לא יוכלו לשמור מסמכים חדשים בתיקיות האלה (עריכת מסמך קיים – כן)",
-        tip: "המשתמש לא יוכל ליצור קבצים חדשים בתיקיות האישיות שלו. פועל מיד."));
+        tip: Tips.ProfileLock));
     }
     sp.Children.Add(wr);
 
@@ -113,12 +113,12 @@ public partial class MainWindow
     // ----- התאמה אישית -----
     var pers = PolicyCatalog.All.First(p => p.Id == "no_personalize");
     sp.Children.Add(Card(H2("התאמה אישית", ""),
-      Toggle("אל תאפשר למשתמש לשנות רקע, ערכת נושא, שורת המשימות וסמלים", "כבוי = המשתמש רשאי להתאים לעצמו את המראה (רקע, צבעים, הצמדת תוכנות). " + pers.Desc,
+      Toggle("אל תאפשר למשתמש לשנות רקע, ערכת נושא, שורת המשימות וסמלים", null,
         Cfg.Policies.Contains(pers.Id), on => { if (on) Cfg.Policies.Add(pers.Id); else Cfg.Policies.Remove(pers.Id); }, tip: Tips.Policy(pers.Id))));
 
     // ----- סימן מים -----
     var wm = Card(H2("סימן מים בפינת המסך", ""),
-      Toggle("הצג סימן מים בחשבונות היעד", "טקסט שקוף בפינה הימנית התחתונה (כמו נטפרי). לא חוסם לחיצות. אפשר לכבות כאן בכל עת. נכנס לתוקף ב\"החל שינויים\" ובכניסה הבאה של המשתמש.", Cfg.Watermark, on => Cfg.Watermark = on, tip: "מציג טקסט שקוף בפינת המסך של המשתמש."));
+      Toggle("הצג סימן מים בחשבונות היעד", null, Cfg.Watermark, on => Cfg.Watermark = on, tip: Tips.Watermark));
     var wmt = Theme.Tipped(new TextBox { Text = Cfg.WatermarkText, Margin = new Thickness(52, 2, 0, 6), MaxWidth = 400, HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 260 },
       "הטקסט שיופיע בפינת המסך.");
     wmt.LostFocus += (_, _) => { if (wmt.Text != Cfg.WatermarkText) { Cfg.WatermarkText = wmt.Text; MarkDirty(); } };

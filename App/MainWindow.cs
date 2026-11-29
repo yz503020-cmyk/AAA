@@ -57,6 +57,9 @@ public partial class MainWindow : Window
       new("ניקוי Windows", "", PageDebloat),
       new("תוכנות מורשות", "", PageApps),
       new("רשימה לבנה", "", PageWhitelist),
+      new("מצב ואבטחה", "\uE83D", PageStatus),
+      new("התאמות למשתמש", "\uE77B", PageUserExtras),
+      new("אודות והגדרות", "\uE946", PageAbout),
       new("יומן חסימות", "", PageLog),
       new("ביטול הכל", "", PageRemoveAll),
     };
@@ -259,12 +262,12 @@ public partial class MainWindow : Window
     return cb;
   }
 
-  /// <summary>מתג + שורת הסבר מתחתיו</summary>
+  /// <summary>מתג. ההסבר מופיע בבועה (tip + desc), ומתחתיו רק אזהרה אם יש</summary>
   internal UIElement Toggle(string text, string? desc, bool isChecked, Action<bool> onChange, bool enabled = true, bool dirty = true, string? warn = null, string? tip = null)
   {
     var sp = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
-    sp.Children.Add(Check(text, isChecked, onChange, enabled, dirty, tip));
-    if (!string.IsNullOrEmpty(desc)) { var d = Small(desc); d.Margin = new Thickness(52, 0, 0, 2); sp.Children.Add(d); }
+    var bubble = string.Join("\n\n", new[] { tip, desc }.Where(x => !string.IsNullOrWhiteSpace(x)));
+    sp.Children.Add(Check(text, isChecked, onChange, enabled, dirty, bubble.Length > 0 ? bubble : null));
     if (warn != null) { var w = Small("⚠ " + warn, Warn); w.Margin = new Thickness(52, 0, 0, 2); sp.Children.Add(w); }
     return sp;
   }

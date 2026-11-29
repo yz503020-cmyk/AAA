@@ -56,10 +56,10 @@ public partial class MainWindow
       Small($"מערכת: {AppLocker.Edition()}.  שירות AppIDSvc: {AppLocker.ServiceState()}.  כללים פעילים מהתוכנה: {(Cfg.AppLockerApplied ? "כן" : "לא")}"));
     var alsp = (StackPanel)al.Child;
     if (home) alsp.Children.Add(Para("זו גרסת Home. לפי Microsoft הוסרה בדיקת המהדורה, אבל ב-Home אין ממשק ניהול ל-AppLocker – חובה לבדוק במצב בדיקה שהאירועים נרשמים. אם לא – להסתמך על הוואצ'דוג.", Warn));
-    alsp.Children.Add(Toggle("הפעל AppLocker", "AppLocker מובנה ב-Windows – אין רכיב אופציונלי להתקין. בהחלה התוכנה מפעילה את השירות שלו (AppIDSvc) ומגדירה אותו לעלות אוטומטית; בביטול היא מוחקת את הכללים ומחזירה את השירות למצבו המקורי.", Cfg.AppLockerEnabled, on => Cfg.AppLockerEnabled = on, tip: "מפעיל את החסימה המובנית של Windows."));
+    alsp.Children.Add(Toggle("הפעל AppLocker", null, Cfg.AppLockerEnabled, on => Cfg.AppLockerEnabled = on, tip: Tips.AppLocker));
     alsp.Children.Add(Dialogs.Segment(new[] { "מצב בדיקה בלבד (רק נרשם ביומן)", "מצב אכיפה (חוסם)" }, Cfg.AppLockerAuditOnly ? 0 : 1,
       k => { Cfg.AppLockerAuditOnly = k == 0; MarkDirty(); }));
-    alsp.Children.Add(Toggle("הגבל גם אפליקציות חנות (APPX / MSIX)", "רק רכיבי Windows + החבילות שמסומנות בלשונית \"תוכנות מורשות\" (ברירת מחדל: תמונות). זו הדרך לחסום את החנות ואפליקציות שהותקנו ממנה או מקובץ APPX/MSIX – גם ב-Windows Pro, שבו מדיניות \"חסימת החנות\" לא עובדת.", Cfg.AppLockerStrictPackaged, on => Cfg.AppLockerStrictPackaged = on, tip: "חוסם גם אפליקציות חנות, חוץ ממה שהתרת."));
+    alsp.Children.Add(Toggle("הגבל גם אפליקציות חנות (APPX / MSIX)", null, Cfg.AppLockerStrictPackaged, on => Cfg.AppLockerStrictPackaged = on, tip: Tips.StrictPackaged));
     alsp.Children.Add(Small("הכללים: מנהלים שאינם חשבון יעד – הכל (לפי החשבון האישי, גם בלי \"הפעל כמנהל\"). כולם – תיקיית Windows (בלי התיקיות הפתוחות לכתיבה), תיקיות מאושרות, היתרים לפי חתימה" + (Cfg.AllowProgramFiles ? ", Program Files (עם חריגים)" : "") + ". קובצי התקנה (MSI) – רק מנהלים. סקריפטים (bat, ps1, vbs, js) – רק מתוך המקומות המותרים. DLL – לא נבדקים."));
     alsp.Children.Add(Btn("הצג את קובץ הכללים שייווצר", () =>
     {
@@ -74,8 +74,8 @@ public partial class MainWindow
     var wd = Card(H2("Watchdog (שירות שמירה)", ""),
       Small($"מצב השירות: {Watchdog.Status()}. השירות רץ כ-SYSTEM, עולה עם המחשב ומופעל מחדש אוטומטית אם נסגר. בודק כל רבע שנייה את התהליכים של חשבונות היעד."));
     var wdsp = (StackPanel)wd.Child;
-    wdsp.Children.Add(Toggle("הפעל את הוואצ'דוג", "עובד גם בגרסת Home וגם כש-AppLocker כבוי. סוגר את התהליך עצמו (לא רק את החלון) – כולל תוכנות שרצות בלי חלון.", Cfg.WatchdogEnabled, on => Cfg.WatchdogEnabled = on, tip: "מפעיל שירות שסוגר מיד כל תוכנה שלא מותרת."));
-    wdsp.Children.Add(Toggle("מצב למידה – לא לסגור, רק לרשום ביומן", "כדי לגלות אילו קבצים נוספים התוכנות המאושרות צריכות, לפני שעוברים לחסימה.", Cfg.WatchdogLearning, on => Cfg.WatchdogLearning = on, tip: "לא סוגר כלום, רק רושם ביומן. לשלב הבדיקה."));
+    wdsp.Children.Add(Toggle("הפעל את הוואצ'דוג", null, Cfg.WatchdogEnabled, on => Cfg.WatchdogEnabled = on, tip: Tips.Watchdog));
+    wdsp.Children.Add(Toggle("מצב למידה – לא לסגור, רק לרשום ביומן", null, Cfg.WatchdogLearning, on => Cfg.WatchdogLearning = on, tip: Tips.Learning));
     sp.Children.Add(wd);
 
     // ----- כלים חסומים -----
@@ -88,7 +88,7 @@ public partial class MainWindow
     foreach (var t in Whitelist.DenyTools)
     {
       var id = t.Id;
-      dtsp.Children.Add(Toggle(t.Title, t.Desc ?? (t.Recommended ? null : "לא מומלץ כברירת מחדל"), Cfg.DenyTools.Contains(id), on => { if (on) Cfg.DenyTools.Add(id); else Cfg.DenyTools.Remove(id); }, tip: Tips.Tool(id, t.Title)));
+      dtsp.Children.Add(Toggle(t.Title, t.Recommended ? null : "לא מומלץ להדליק בלי צורך.", Cfg.DenyTools.Contains(id), on => { if (on) Cfg.DenyTools.Add(id); else Cfg.DenyTools.Remove(id); }, tip: Tips.Tool(id, t.Title)));
     }
     sp.Children.Add(dt);
     return sp;

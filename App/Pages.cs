@@ -28,13 +28,13 @@ public partial class MainWindow
       {
         Cfg.TargetSids.Remove(sid);
         if (on) Cfg.TargetSids.Add(sid);
-      }, tip: "דולק = החסימות יחולו על החשבון הזה."));
+      }, tip: Tips.UserAccount));
     }
     inner.Children.Add(Btn("רענן רשימה", () => { UsersList = Users.List(); Refresh(); }));
     sp.Children.Add(card);
     var hide = PolicyCatalog.All.First(p => p.Id == "hide_admins");
     sp.Children.Add(Card(H2("מסך הכניסה", "\uE77B"),
-      Toggle(hide.Title, hide.Desc, Cfg.Policies.Contains(hide.Id), on => { if (on) Cfg.Policies.Add(hide.Id); else Cfg.Policies.Remove(hide.Id); }, warn: hide.Warning, tip: Tips.Policy(hide.Id)),
+      Toggle(hide.Title, null, Cfg.Policies.Contains(hide.Id), on => { if (on) Cfg.Policies.Add(hide.Id); else Cfg.Policies.Remove(hide.Id); }, warn: hide.Warning, tip: Tips.Policy(hide.Id)),
       Small("אותו מתג נמצא גם בלשונית \"מדיניות\" (חשבונות והרשאות). נכנס לתוקף ב\"החל שינויים\".")));
     sp.Children.Add(Card(H2("אין חשבון רגיל?", "\uE8FA"),
       Para("צור חשבון מקומי רגיל דרך הגדרות ← חשבונות ← משתמשים אחרים, או בשורת פקודה של מנהל:"),
@@ -67,7 +67,7 @@ public partial class MainWindow
         var id = p.Id;
         var scope = p.UserScoped && p.MachineScoped ? "חשבון היעד + כל המחשב" : p.UserScoped ? "חשבון היעד בלבד" : "כל המחשב";
         var warn = p.Warning ?? (p.MachineScoped ? "חל על כל המחשב – גם עליך כמנהל" : null);
-        inner.Children.Add(Toggle(p.Title, $"[{scope}{(p.Recommended ? "" : " · לא מומלץ כברירת מחדל")}]  {p.Desc}", Cfg.Policies.Contains(id),
+        inner.Children.Add(Toggle(p.Title, $"חל על: {scope}." + (p.Recommended ? "" : " לא מומלץ להדליק בלי צורך."), Cfg.Policies.Contains(id),
           on => { if (on) Cfg.Policies.Add(id); else Cfg.Policies.Remove(id); }, warn: warn, tip: Tips.Policy(id)));
       }
       sp.Children.Add(card);
@@ -129,7 +129,7 @@ public partial class MainWindow
       var id = it.Id;
       bool auto = id == "winre";
       bool val = auto ? re == Recovery.ReState.Disabled : Cfg.BiosChecklist.GetValueOrDefault(id);
-      lsp.Children.Add(Toggle(it.Title, it.Detail, val, on => SaveImmediateFlags(c => c.BiosChecklist[id] = on), !auto, dirty: false, tip: Tips.Bios(id)));
+      lsp.Children.Add(Toggle(it.Title, null, val, on => SaveImmediateFlags(c => c.BiosChecklist[id] = on), !auto, dirty: false, tip: Tips.Bios(id)));
     }
     lsp.Children.Add(Small("הסימונים כאן הם רשימת תיוג בשבילך בלבד ונשמרים מיד."));
     sp.Children.Add(list);
@@ -192,8 +192,8 @@ public partial class MainWindow
         var id = it.Id;
         bool? inst = _installed == null ? null : _installed.Contains(id);
         if (inst == false) continue;
-        var row = (StackPanel)Toggle(it.Title, (string.IsNullOrEmpty(it.Desc) ? "" : it.Desc), _toRemove.Contains(id),
-          on => { if (on) _toRemove.Add(id); else _toRemove.Remove(id); Refresh(); }, inst == true, dirty: false, warn: it.Warning, tip: Tips.Debloat(it.Title));
+        var row = (StackPanel)Toggle(it.Title, null, _toRemove.Contains(id),
+          on => { if (on) _toRemove.Add(id); else _toRemove.Remove(id); Refresh(); }, inst == true, dirty: false, warn: it.Warning, tip: Tips.Debloat(id, it.Title));
         var tag = Small("● " + it.LevelText, LevelBrush(it.Level)); tag.Margin = new Thickness(52, 0, 0, 2); tag.FontWeight = FontWeights.SemiBold;
         row.Children.Insert(1, tag);
         inner.Children.Add(row);
@@ -223,7 +223,7 @@ public partial class MainWindow
         {
           var key = a.Key;
           var desc = string.Join(" · ", new[] { a.Publisher, a.Version, a.Owner.Length > 0 ? "מותקנת רק לחשבון " + a.Owner : "", a.RiskWhy, a.Quiet.Length == 0 && !a.Uninstall.Contains("msiexec", StringComparison.OrdinalIgnoreCase) ? "תיפתח אשף הסרה" : "" }.Where(x => x.Length > 0));
-          psp.Children.Add(Toggle(a.Name, desc, _progToRemove.Contains(key), on => { if (on) _progToRemove.Add(key); else _progToRemove.Remove(key); Refresh(); }, dirty: false, tip: "מסמן את התוכנה הזו להסרה. ההסרה רק בכפתור האדום."));
+          psp.Children.Add(Toggle(a.Name, desc, _progToRemove.Contains(key), on => { if (on) _progToRemove.Add(key); else _progToRemove.Remove(key); Refresh(); }, dirty: false, tip: Tips.ProgramRemove));
         }
       }
     }
@@ -368,7 +368,7 @@ public partial class MainWindow
         if (inList) tags.Add("✓ כבר ברשימה");
         var desc = (dir.Length > 0 ? dir : "") + (tags.Count > 0 ? "   [" + string.Join(" · ", tags) + "]" : "");
         asp.Children.Add(Toggle(a.Name, desc, _progPick.Contains(key), on => { if (on) _progPick.Add(key); else _progPick.Remove(key); }, enabled: !inList && dir.Length > 0, dirty: false,
-          warn: a.Risk == 2 ? "תוכנה זו פותחת פרצה (" + a.RiskWhy + ")" : null, tip: "מסמן את התוכנה. אחר כך לוחצים \"הוסף את המסומנים\"."));
+          warn: a.Risk == 2 ? "תוכנה זו פותחת פרצה (" + a.RiskWhy + ")" : null, tip: Tips.ProgramPick));
       }
     }
     sp.Children.Add(all);
@@ -497,7 +497,7 @@ public partial class MainWindow
         {
           Cfg.AllowedPackages.RemoveAll(x => x.TrimEnd('_').Equals(n, StringComparison.OrdinalIgnoreCase));
           if (on) { Cfg.AllowedPackages.Add(n + "_"); Cfg.PackagePublishers[n] = pb; }
-        }, tip: "דולק = האפליקציה הזו מותרת."));
+        }, tip: "דולק = מותר להפעיל את האפליקציה הזו בחשבון היעד."));
       }
     }
     pksp.Children.Add(Small("או ידנית – קידומות של שמות חבילות, מופרדות בפסיק:"));
