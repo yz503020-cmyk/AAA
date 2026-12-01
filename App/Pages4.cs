@@ -197,6 +197,7 @@ public partial class MainWindow
     imp.Backups = keep.Backups; imp.AppLockerApplied = keep.AppLockerApplied; imp.AppIdSvcOrigStart = keep.AppIdSvcOrigStart;
     imp.WinReDisabledByUs = keep.WinReDisabledByUs; imp.BcdRecoveryDisabledByUs = keep.BcdRecoveryDisabledByUs;
     imp.DesktopLocked = keep.DesktopLocked; imp.ProfileLocked = keep.ProfileLocked; imp.BiosChecklist = keep.BiosChecklist;
+    imp.LockedFolders = keep.LockedFolders; imp.AppLockerPrevSaved = keep.AppLockerPrevSaved; imp.AppLockerPrevXml = keep.AppLockerPrevXml;
     bool sidsMissing = local.Count < imp.TargetSids.Count;
     imp.TargetSids = local.Count > 0 ? local : keep.TargetSids;
     Cfg = imp;

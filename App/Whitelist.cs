@@ -42,7 +42,7 @@ static class Whitelist
     new("cmd", "שורת הפקודה (cmd)", new[] { Sys("cmd.exe"), Wow("cmd.exe") }),
     new("regedit", "עורך הרישום ו-reg.exe", new[] { @"%WINDIR%\regedit.exe", Sys("reg.exe"), Wow("reg.exe"), Sys("regini.exe"), Wow("regedit.exe") }),
     new("scripts", "סקריפטים: wscript, cscript, mshta", new[] { Sys("wscript.exe"), Sys("cscript.exe"), Sys("mshta.exe"), Wow("wscript.exe"), Wow("cscript.exe"), Wow("mshta.exe") }),
-    new("mmc", "כלי ניהול: mmc, msconfig, compmgmt", new[] { Sys("mmc.exe"), Wow("mmc.exe"), Sys("msconfig.exe"), Sys("gpedit.msc") }),
+    new("mmc", "כלי ניהול: mmc, msconfig, compmgmt", new[] { Sys("mmc.exe"), Wow("mmc.exe"), Sys("msconfig.exe") }),
     new("taskmgr", "מנהל המשימות", new[] { Sys("taskmgr.exe"), Wow("taskmgr.exe") }),
     new("lolbins", "כלי עקיפה מוכרים: certutil, bitsadmin, wmic, msbuild, installutil, regsvr32, ftp", new[] {
         Sys("certutil.exe"), Sys("bitsadmin.exe"), Sys(@"wbem\wmic.exe"), Wow(@"wbem\wmic.exe"), @"%WINDIR%\Microsoft.NET\*",
@@ -108,8 +108,9 @@ static class Whitelist
       if (path.StartsWith(WindowsApps, StringComparison.OrdinalIgnoreCase))
       {
         if (!StrictPackaged) return null;
-        var pkg = path[WindowsApps.Length..];
-        return Packages.Any(p => pkg.StartsWith(p, StringComparison.OrdinalIgnoreCase)) ? null : "אפליקציית חנות שאינה ברשימה";
+        // שם החבילה המדויק (מה שלפני ה-"_" הראשון בשם התיקייה) – בדיוק כמו בכלל של AppLocker
+        var pkg = path[WindowsApps.Length..].Split('\\')[0].Split('_')[0];
+        return Packages.Any(p => p.Trim().TrimEnd('_').Equals(pkg, StringComparison.OrdinalIgnoreCase)) ? null : "אפליקציית חנות שאינה ברשימה";
       }
       if (AllowProgramFiles && PfRoots.Any(r => path.StartsWith(r, StringComparison.OrdinalIgnoreCase)))
         return PfExceptions.Any(e => Match(path, e)) ? "תיקייה פתוחה לכתיבה / תוכנה לא רצויה ב-Program Files" : null;

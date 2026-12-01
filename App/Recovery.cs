@@ -31,12 +31,16 @@ static class Recovery
 
   public static (bool ok, string msg) DisableWinRe(Config cfg)
   {
+    // מסמנים "אנחנו כיבינו" רק אם זה היה פעיל לפני כן – כדי ש"ביטול הכל" לא ידליק משהו שהיה כבוי מלכתחילה
+    bool wasEnabled = WinReState() != ReState.Disabled;
     var r = Shell.Exe("reagentc.exe", "/disable");
     // תיקון אוטומטי באתחול (Automatic Repair) – גם הוא מוביל ל-WinRE
+    var en = Shell.Exe("bcdedit.exe", "/enum {current}");
+    bool bcdWasOn = en.Exit == 0 && !System.Text.RegularExpressions.Regex.IsMatch(en.Output, @"recoveryenabled\s+No", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     var b = Shell.Exe("bcdedit.exe", "/set {current} recoveryenabled No");
-    if (b.Exit == 0) cfg.BcdRecoveryDisabledByUs = true;
+    if (b.Exit == 0 && bcdWasOn) cfg.BcdRecoveryDisabledByUs = true;
     bool ok = WinReState() == ReState.Disabled;
-    if (ok) cfg.WinReDisabledByUs = true;
+    if (ok && wasEnabled) cfg.WinReDisabledByUs = true;
     return (ok, ok ? "סביבת השחזור הושבתה." : "ההשבתה נכשלה:\n" + r.Output.Trim());
   }
 

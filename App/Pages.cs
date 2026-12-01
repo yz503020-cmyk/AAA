@@ -260,7 +260,8 @@ public partial class MainWindow
         Dispatcher.Invoke(() => SetStatus($"⏳ מסיר ({n}/{total}): {a.Name}"));
         var r = InstalledPrograms.Remove(a);
         done.Add(a.Name);
-        if (r.Exit != 0 && r.Exit != 3010 && r.Exit != 1605) errs.Add($"{a.Name}: קוד יציאה {r.Exit}");
+        if (r.Exit != 0 && r.Exit != 3010 && r.Exit != 1605)
+          errs.Add($"{a.Name}: קוד יציאה {r.Exit}" + (r.Output.StartsWith("ההסרה נכשלה") ? " – " + r.Output : ""));
       }
       Dispatcher.Invoke(() => SetStatus("⏳ בודק מה נשאר…"));
       _installed = Debloat.Scan();
@@ -270,7 +271,7 @@ public partial class MainWindow
 
     // סנכרון עם הרשימה הלבנה: תוכנה שהוסרה – ההיתר שלה כבר לא נחוץ
     var removedDirs = progs.Where(a => !(_programs ?? new()).Any(x => x.Name == a.Name && x.Owner == a.Owner)).Select(a => a.Dir).Where(d => d.Length > 3).ToList();
-    var stale = Cfg.Allowed.Where(e => !e.IsPublisher && removedDirs.Any(d => e.Path.StartsWith(d, StringComparison.OrdinalIgnoreCase))).ToList();
+    var stale = Cfg.Allowed.Where(e => !e.IsPublisher && removedDirs.Any(d => e.Path.TrimEnd('\\').Equals(d.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) || e.Path.StartsWith(d.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))).ToList();
     foreach (var e in stale) Cfg.Allowed.Remove(e);
     if (stale.Count > 0) MarkDirty();
 
@@ -426,17 +427,17 @@ public partial class MainWindow
         var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "בחר תיקיית תוכנה להתרה" };
         if (dlg.ShowDialog(this) == true) AddAllowed(dlg.FolderName, true, "ידני");
       }, true),
-      Btn("הוסף קובץ…", () =>
+      Btn("הוסף קובץ…", async () =>
       {
         var dlg = new Microsoft.Win32.OpenFileDialog { Title = "בחר קובץ EXE להתרה", Filter = "תוכנות (*.exe)|*.exe|הכל|*.*" };
-        if (dlg.ShowDialog(this) == true) AddFile(dlg.FileName);
+        if (dlg.ShowDialog(this) == true) await AddFile(dlg.FileName);
       }));
     if (writableList.Count > 0)
       top.Children.Add(Btn($"נעל כתיבה לכולן ({writableList.Count})", () =>
       {
         if (Cfg.TargetSids.Count == 0) { Say("בחר קודם חשבון יעד."); return; }
         if (!Confirm(LockWriteExplain + "\n\nלנעול עכשיו את כל " + writableList.Count + " התיקיות?")) return;
-        var res = writableList.Select(a => Path.GetFileName(a.Path.TrimEnd('\\')) + ": " + FolderAcl.LockWrite(a.Path, Cfg.TargetSids));
+        var res = writableList.Select(a => Path.GetFileName(a.Path.TrimEnd('\\')) + ": " + LockFolder(a.Path)).ToList();
         Say(string.Join("\n", res)); Refresh();
       }, glyph: "\uE72E"));
     lsp.Children.Add(top);
@@ -461,13 +462,13 @@ public partial class MainWindow
         if (writable)
         {
           text.Children.Add(Small("⚠ חשבון היעד יכול לכתוב לכאן – פרצה (ראה הסבר למעלה).", Warn));
-          acts.Add(Btn("נעל כתיבה", () => { if (Confirm(LockWriteExplain + "\n\nלנעול?")) { Say(FolderAcl.LockWrite(entry.Path, Cfg.TargetSids)); Refresh(); } }, glyph: "\uE72E"));
+          acts.Add(Btn("נעל כתיבה", () => { if (Confirm(LockWriteExplain + "\n\nלנעול?")) { Say(LockFolder(entry.Path)); Refresh(); } }, glyph: "\uE72E"));
           acts.Add(Btn("לחץ להסבר: איך להעביר ל-Program Files", () => Say(AppDataGuide(entry.Path)), glyph: "\uE946"));
         }
         else if (locked)
         {
           text.Children.Add(Small("✓ נעול לכתיבה לחשבון היעד", Good));
-          acts.Add(Btn("בטל נעילה", () => { Say(FolderAcl.UnlockWrite(entry.Path, Cfg.TargetSids)); Refresh(); }, glyph: "\uE785"));
+          acts.Add(Btn("בטל נעילה", () => { Say(UnlockFolder(entry.Path)); Refresh(); }, glyph: "\uE785"));
         }
       }
       var main = new DockPanel();
@@ -513,6 +514,23 @@ public partial class MainWindow
     return sp;
   }
 
+  /// <summary>"נעל כתיבה" + רישום התיקייה, כדי ש"ביטול הכל" ישחרר אותה</summary>
+  string LockFolder(string path)
+  {
+    var msg = FolderAcl.LockWrite(path, Cfg.TargetSids);
+    if (FolderAcl.IsLocked(path, Cfg.TargetSids))
+      SaveImmediateFlags(c => { if (!c.LockedFolders.Contains(path, StringComparer.OrdinalIgnoreCase)) c.LockedFolders.Add(path); });
+    return msg;
+  }
+
+  string UnlockFolder(string path)
+  {
+    var msg = FolderAcl.UnlockWrite(path, Cfg.TargetSids);
+    if (!FolderAcl.IsLocked(path, Cfg.TargetSids))
+      SaveImmediateFlags(c => c.LockedFolders.RemoveAll(x => x.Equals(path, StringComparison.OrdinalIgnoreCase)));
+    return msg;
+  }
+
   const string LockWriteExplain =
     "\"נעל כתיבה\" מוסיף לתיקייה הרשאת \"דחה כתיבה ומחיקה\" לחשבונות היעד בלבד.\n\n" +
     "מה זה פותר: חשבון היעד לא יוכל להעתיק לתיקייה תוכנה אחרת או להחליף קובץ – ולכן ההיתר לא הופך לפרצה.\n\n" +
@@ -537,7 +555,7 @@ public partial class MainWindow
     "אם אי אפשר להעביר: להתיר לפי חתימה דיגיטלית (\"הוסף קובץ…\" מציע זאת אוטומטית לקבצים חתומים), או \"נעל כתיבה\" על התיקייה.";
 
   /// <summary>הוספת קובץ: בתיקייה שהמשתמש יכול לכתוב אליה – מציע היתר לפי חתימה במקום לפי נתיב</summary>
-  void AddFile(string file)
+  async Task AddFile(string file)
   {
     var dir = Path.GetDirectoryName(file)!;
     bool risky = InUserProfile(file) || (Cfg.TargetSids.Count > 0 && FolderAcl.UserCanWrite(dir, Cfg.TargetSids));
@@ -548,9 +566,10 @@ public partial class MainWindow
       else if (c == 1) AddAllowed(file, false, "ידני");
       return;
     }
-    Signing.Info? info;
-    SetStatus("⏳ בודק חתימה דיגיטלית…");
-    try { info = Signing.Read(file); } finally { SetStatus(null); }
+    // בדיקת החתימה מריצה PowerShell – ברקע, כדי שהחלון לא יקפא
+    if (_busy) { Say("פעולה אחרת עדיין רצה. המתן שתסתיים ואז נסה שוב."); return; }
+    Signing.Info? info = null;
+    await Busy("בודק חתימה דיגיטלית…", () => Task.Run(() => info = Signing.Read(file)));
     if (info != null)
     {
       int c = Dialogs.Choose($"הקובץ נמצא בתיקייה שהמשתמש יכול לכתוב אליה.\n\n{file}\n\nהוא חתום דיגיטלית:\nמפרסם: {info.Publisher}\nמוצר: {info.Product}\n\nהיתר לפי חתימה מאשר רק קבצים שהמפרסם הזה חתם עליהם – גם אם יחליפו את הקובץ, תוכנה אחרת לא תרוץ.",

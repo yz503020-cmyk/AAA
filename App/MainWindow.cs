@@ -329,12 +329,14 @@ public partial class MainWindow : Window
 
   // ===================== החלה =====================
 
-  async Task ApplyAll()
+  /// <summary>מחיל את כל ההגדרות. silent = בלי שאלות אישור (בשביל "ביטול הכל", שכבר שאל הכל מראש)</summary>
+  async Task ApplyAll(bool silent = false)
   {
-    if (Cfg.TargetSids.Count == 0 && (Cfg.Policies.Any(id => PolicyCatalog.All.FirstOrDefault(p => p.Id == id)?.UserScoped == true) || Cfg.WatchdogEnabled || Cfg.DenyTools.Count > 0))
+    if (_busy) { Say("פעולה אחרת עדיין רצה. המתן שתסתיים ואז נסה שוב."); return; }
+    if (!silent && Cfg.TargetSids.Count == 0 && (Cfg.Policies.Any(id => PolicyCatalog.All.FirstOrDefault(p => p.Id == id)?.UserScoped == true) || Cfg.WatchdogEnabled || Cfg.DenyTools.Count > 0))
       if (!Confirm("לא נבחר חשבון יעד: חסימות המשתמש, הוואצ'דוג והכלים החסומים לא יחולו על אף אחד. להמשיך?")) return;
     var adminTargets = UsersList.Where(u => u.IsAdmin && Cfg.TargetSids.Contains(u.Sid)).Select(u => u.Name).ToList();
-    if (adminTargets.Count > 0 && !_adminWarned)
+    if (!silent && adminTargets.Count > 0 && !_adminWarned)
     {
       bool meToo = Cfg.TargetSids.Contains(Users.CurrentSid());
       if (!Confirm($"חשבונות מנהל מסומנים כחשבון יעד: {string.Join(", ", adminTargets)}" + (meToo ? "\n(כולל החשבון שאתה מחובר אליו עכשיו)" : "") +
@@ -342,7 +344,7 @@ public partial class MainWindow : Window
       _adminWarned = true;
     }
     var machineWide = PolicyCatalog.All.Where(p => p.MachineScoped && Cfg.Policies.Contains(p.Id)).Select(p => p.Title).ToList();
-    if (machineWide.Count > 0 && !_machineWarned)
+    if (!silent && machineWide.Count > 0 && !_machineWarned)
     {
       if (!Confirm("שים לב: ההגדרות הבאות חלות על כל המחשב – גם על החשבון שלך כמנהל ועל כל חשבון אחר:\n\n" +
         string.Join("\n", machineWide.Select(t => "• " + t)) + "\n\nלהמשיך?")) return;
@@ -350,7 +352,7 @@ public partial class MainWindow : Window
     }
     if (!Install.IsRunningInstalled() && Cfg.TargetSids.Contains(Users.CurrentSid()))
     { Say($"החשבון שלך מסומן כחשבון יעד, אבל התוכנה לא רצה מתיקיית ההתקנה ({Install.Exe}). סגור ופתח אותה משם, ואז החל שוב."); return; }
-    if (Cfg.SelfMode == 2 && Config.Load().SelfMode != 2)
+    if (!silent && Cfg.SelfMode == 2 && Config.Load().SelfMode != 2)
     {
       bool meTarget = Cfg.TargetSids.Contains(Users.CurrentSid());
       bool otherAdmin = UsersList.Any(u => u.IsAdmin && !Cfg.TargetSids.Contains(u.Sid));
@@ -360,7 +362,7 @@ public partial class MainWindow : Window
         "\n\nלהמשיך?")) return;
       if ((meTarget || !otherAdmin) && !Confirm("בטוח? זו נעילה שקשה מאוד לבטל.")) return;
     }
-    if (Cfg.AppLockerEnabled && !Cfg.AppLockerAuditOnly && !Cfg.AllowProgramFiles && Cfg.Allowed.Count == 0)
+    if (!silent && Cfg.AppLockerEnabled && !Cfg.AppLockerAuditOnly && !Cfg.AllowProgramFiles && Cfg.Allowed.Count == 0)
       if (!Confirm("AppLocker במצב אכיפה בלי שום תוכנה מורשית: משתמש היעד יוכל להריץ רק את Windows עצמו. להמשיך?")) return;
 
     var msgs = new List<string>();

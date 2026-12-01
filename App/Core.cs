@@ -94,7 +94,7 @@ static class Shell
     return Run(Sys32(@"WindowsPowerShell\v1.0\powershell.exe"), "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + enc, timeoutMs);
   }
 
-  static bool CurrentIsTarget()
+  internal static bool CurrentIsTarget()
   {
     try
     {
@@ -221,18 +221,40 @@ public class Config
   public string TechInfo { get; set; } = "שם הטכנאי: \nטלפון: \nמייל: \nשעות זמינות: \n\nהמחשב הזה נעול כך שירוצו בו רק התוכנות שאושרו. לבקשת תוכנה נוספת או לתקלה – פנו אליי.";
   public bool WinReDisabledByUs { get; set; }
   public bool BcdRecoveryDisabledByUs { get; set; }
+  /// <summary>תיקיות שננעלו לכתיבה ("נעל כתיבה") – כדי ש"ביטול הכל" ישחרר אותן</summary>
+  public List<string> LockedFolders { get; set; } = new();
+  /// <summary>האם כבר נשמר גיבוי של מדיניות AppLocker שהייתה במחשב לפני AAA</summary>
+  public bool AppLockerPrevSaved { get; set; }
+  /// <summary>מדיניות AppLocker שהייתה במחשב לפני AAA (XML). ריק = לא היו כללים</summary>
+  public string AppLockerPrevXml { get; set; } = "";
 
   static readonly JsonSerializerOptions Opts = new() { WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.Never };
 
-  public static Config Load()
+  public static Config Load() => TryLoad() ?? new Config();
+
+  /// <summary>
+  /// קורא את ההגדרות. מחזיר null אם הקובץ קיים אבל הקריאה נכשלה (למשל באמצע שמירה) – כדי שהוואצ'דוג לא יעבור בטעות ל"הכל כבוי".
+  /// קובץ שלא קיים = הגדרות ברירת מחדל.
+  /// </summary>
+  public static Config? TryLoad()
   {
-    try
+    for (int i = 0; i < 3; i++)
     {
-      if (File.Exists(AppPaths.ConfigFile))
-        return JsonSerializer.Deserialize<Config>(File.ReadAllText(AppPaths.ConfigFile), Opts) ?? new Config();
+      try
+      {
+        if (!File.Exists(AppPaths.ConfigFile)) return new Config();
+        string text;
+        // קריאה שלא חוסמת שמירה מקבילה (החלפת הקובץ)
+        using (var fs = new FileStream(AppPaths.ConfigFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        using (var sr = new StreamReader(fs, Encoding.UTF8))
+          text = sr.ReadToEnd();
+        var c = JsonSerializer.Deserialize<Config>(text, Opts);
+        if (c != null) return c;
+      }
+      catch (Exception ex) { if (i == 2) Log.Write("Config load failed: " + ex.Message); }
+      Thread.Sleep(150);
     }
-    catch (Exception ex) { Log.Write("Config load failed: " + ex.Message); }
-    return new Config();
+    return null;
   }
 
   public void Save()
@@ -240,7 +262,13 @@ public class Config
     AppPaths.EnsureRoot();
     var tmp = AppPaths.ConfigFile + ".tmp";
     File.WriteAllText(tmp, JsonSerializer.Serialize(this, Opts), Encoding.UTF8);
-    File.Move(tmp, AppPaths.ConfigFile, true);
+    // ייתכן שתהליך אחר (הסוכן / הוואצ'דוג) קורא את הקובץ ברגע זה – מנסים שוב כמה פעמים
+    for (int i = 0; ; i++)
+    {
+      try { File.Move(tmp, AppPaths.ConfigFile, true); return; }
+      catch (IOException) when (i < 10) { Thread.Sleep(200); }
+      catch (UnauthorizedAccessException) when (i < 10) { Thread.Sleep(200); }
+    }
   }
 
   /// <summary>ייצוא: ההגדרות בלבד, בלי גיבויי הרישום ובלי מצב ההחלה במחשב הזה</summary>
@@ -249,6 +277,7 @@ public class Config
     var c = Clone();
     c.Backups = new(); c.AppLockerApplied = false; c.AppIdSvcOrigStart = null; c.WinReDisabledByUs = false; c.BcdRecoveryDisabledByUs = false;
     c.DesktopLocked = new(); c.ProfileLocked = new();
+    c.LockedFolders = new(); c.AppLockerPrevSaved = false; c.AppLockerPrevXml = "";
     return JsonSerializer.Serialize(c, Opts);
   }
 

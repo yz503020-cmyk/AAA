@@ -103,7 +103,9 @@ static class UserFiles
       foreach (FileSystemAccessRule r in s2.GetAccessRules(true, false, typeof(SecurityIdentifier))) s2.RemoveAccessRuleSpecific(r);
       s2.AddAccessRule(new FileSystemAccessRule(Admins, FileSystemRights.FullControl, Inh, PropagationFlags.None, AccessControlType.Allow));
       dir.SetAccessControl(s2);
-      RemoveDeny(desk, new[] { me, OwnerRights }, FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.ChangePermissions);
+      // כלל ה-OwnerRights על שולחן העבודה משותף גם ל"חסום יצירת קבצים" – אם היא עדיין פעילה, הכלל נשאר
+      bool deskCreateLocked = HasCreateDeny(desk, u.Sid);
+      RemoveDeny(desk, deskCreateLocked ? new[] { me } : new[] { me, OwnerRights }, FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.ChangePermissions);
       return "הנעילה הוסרה.";
     }
     catch (Exception ex) { Log.Write("Protect: " + ex); return "הפעולה נכשלה: " + ex.Message; }
@@ -117,6 +119,19 @@ static class UserFiles
       if (r.AccessControlType == AccessControlType.Deny && set.Contains(r.IdentityReference.Value) && (r.FileSystemRights & any) != 0)
         sec.RemoveAccessRuleSpecific(r);
     d.SetAccessControl(sec);
+  }
+
+  /// <summary>האם על התיקייה יש כלל "דחה יצירת קבצים" למשתמש (כלומר "חסום יצירת קבצים" פעיל)</summary>
+  static bool HasCreateDeny(DirectoryInfo d, string sid)
+  {
+    try
+    {
+      foreach (FileSystemAccessRule r in d.GetAccessControl().GetAccessRules(true, false, typeof(SecurityIdentifier)))
+        if (r.AccessControlType == AccessControlType.Deny && r.IdentityReference.Value.Equals(sid, StringComparison.OrdinalIgnoreCase) && (r.FileSystemRights & FileSystemRights.CreateFiles) != 0)
+          return true;
+    }
+    catch { }
+    return false;
   }
 
   const FileSystemRights NoCreate = FileSystemRights.CreateFiles | FileSystemRights.CreateDirectories;
@@ -141,7 +156,12 @@ static class UserFiles
           sec.AddAccessRule(new FileSystemAccessRule(OwnerRights, FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership, InheritanceFlags.None, PropagationFlags.None, AccessControlType.Deny));
           d.SetAccessControl(sec);
         }
-        else RemoveDeny(d, new[] { Sid(u.Sid), OwnerRights }, NoCreate | FileSystemRights.ChangePermissions);
+        else
+        {
+          // כלל ה-OwnerRights על שולחן העבודה משותף גם לנעילת "מידע מהטכנאי" – אם היא עדיין פעילה, הכלל נשאר
+          bool keepOwner = IsProtected(u) && string.Equals(d.FullName.TrimEnd('\\'), Desktop(u).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+          RemoveDeny(d, keepOwner ? new[] { Sid(u.Sid) } : new[] { Sid(u.Sid), OwnerRights }, NoCreate | FileSystemRights.ChangePermissions);
+        }
         n++;
       }
       catch (Exception ex) { errs.Add(Path.GetFileName(f) + ": " + ex.Message); }

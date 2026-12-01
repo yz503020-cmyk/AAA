@@ -122,6 +122,7 @@ static class AppLocker
   public static (bool ok, string msg) Apply(Config cfg)
   {
     AppPaths.EnsureRoot();
+    BackupPrevious(cfg);
     File.WriteAllText(AppPaths.AppLockerXml, BuildXml(cfg), new UTF8Encoding(false));
     var r = Shell.PowerShell($"Import-Module AppLocker; Set-AppLockerPolicy -XmlPolicy '{AppPaths.AppLockerXml.Replace("'", "''")}' -ErrorAction Stop; 'OK'");
     if (!r.Output.Contains("OK")) return (false, "החלת AppLocker נכשלה:\n" + r.Output.Trim());
@@ -135,13 +136,41 @@ static class AppLocker
   public static (bool ok, string msg) Clear(Config cfg)
   {
     AppPaths.EnsureRoot();
+    // אם היו במחשב כללי AppLocker לפני AAA – מחזירים אותם; אחרת מדיניות ריקה
+    bool restorePrev = cfg.AppLockerPrevXml.Length > 0;
     var empty = Path.Combine(AppPaths.Root, "applocker-empty.xml");
-    File.WriteAllText(empty, "<AppLockerPolicy Version=\"1\" />", new UTF8Encoding(false));
+    File.WriteAllText(empty, restorePrev ? cfg.AppLockerPrevXml : "<AppLockerPolicy Version=\"1\" />", new UTF8Encoding(false));
     var r = Shell.PowerShell($"Import-Module AppLocker; Set-AppLockerPolicy -XmlPolicy '{empty.Replace("'", "''")}' -ErrorAction Stop; 'OK'");
     if (!r.Output.Contains("OK")) return (false, "ניקוי AppLocker נכשל:\n" + r.Output.Trim());
     cfg.AppLockerApplied = false;
-    var svc = RestoreService(cfg);
-    return (true, "כללי AppLocker הוסרו." + svc);
+    cfg.AppLockerPrevSaved = false; cfg.AppLockerPrevXml = "";
+    // כשמוחזרים כללים קודמים – השירות נשאר פעיל כדי שהם ימשיכו לחול
+    var svc = restorePrev ? "" : RestoreService(cfg);
+    return (true, (restorePrev ? "כללי AAA הוסרו, וכללי AppLocker שהיו במחשב לפני AAA הוחזרו." : "כללי AppLocker הוסרו.") + svc);
+  }
+
+  /// <summary>
+  /// לפני ההחלה הראשונה: שומר את מדיניות AppLocker שהייתה במחשב (Set-AppLockerPolicy מחליף אותה כולה),
+  /// כדי ש"ביטול הכל" יחזיר אותה. כללים של AAA עצמה (מגרסה קודמת) לא נחשבים "קודמים".
+  /// </summary>
+  static void BackupPrevious(Config cfg)
+  {
+    if (cfg.AppLockerPrevSaved) return;
+    if (cfg.AppLockerApplied) { cfg.AppLockerPrevSaved = true; return; } // הכללים הנוכחיים הם של AAA
+    try
+    {
+      var file = Path.Combine(AppPaths.Root, "applocker-before-aaa.xml");
+      try { File.Delete(file); } catch { }
+      var r = Shell.PowerShell($"Import-Module AppLocker; Get-AppLockerPolicy -Local -Xml -ErrorAction Stop | Set-Content -Path '{file.Replace("'", "''")}' -Encoding UTF8; 'OK'");
+      if (!r.Output.Contains("OK") || !File.Exists(file)) { Log.Write("AppLocker backup failed: " + Shell.Trunc(r.Output, 300)); return; }
+      var xml = File.ReadAllText(file, Encoding.UTF8).Trim();
+      bool hasRules = System.Text.RegularExpressions.Regex.IsMatch(xml, "<File(Path|Publisher|Hash)Rule");
+      bool isAaa = xml.Contains("Description=\"AAA\"");
+      cfg.AppLockerPrevXml = hasRules && !isAaa ? xml : "";
+      cfg.AppLockerPrevSaved = true;
+      Log.Write("AppLocker backup: " + (cfg.AppLockerPrevXml.Length > 0 ? "previous rules saved" : "no previous rules"));
+    }
+    catch (Exception ex) { Log.Write("AppLocker backup: " + ex.Message); }
   }
 
   /// <summary>שירות זיהוי היישומים (AppIDSvc) חייב לרוץ כדי שהכללים ייאכפו</summary>

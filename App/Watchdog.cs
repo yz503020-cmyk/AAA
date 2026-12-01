@@ -55,7 +55,8 @@ static class Watchdog
     public Whitelist.Compiled Rules = new();
     public HashSet<string> Targets = new(StringComparer.OrdinalIgnoreCase);
     public DateTime CfgStamp;
-    public readonly Dictionary<(int pid, long start), bool> Seen = new();
+    /// <summary>תהליכים שכבר נבדקו: הערך = מספר הניסיונות שבהם לא הצלחנו לקרוא את פרטי התהליך (Done = נבדק עד הסוף)</summary>
+    public readonly Dictionary<(int pid, long start), int> Seen = new();
     public string? UsbFirst;
   }
 
@@ -104,13 +105,18 @@ static class Watchdog
   {
     var fi = new FileInfo(AppPaths.ConfigFile);
     if (!fi.Exists || fi.LastWriteTimeUtc == st.CfgStamp) return;
+    var cfg = Config.TryLoad();
+    // קריאה שנכשלה (למשל באמצע שמירה): ממשיכים עם ההגדרות הקודמות ומנסים שוב בסבב הבא – לעולם לא עוברים ל"כבוי"
+    if (cfg == null) { Log.Write("Watchdog: config read failed – keeping previous settings"); return; }
     st.CfgStamp = fi.LastWriteTimeUtc;
-    st.Cfg = Config.Load();
+    st.Cfg = cfg;
     st.Rules = Whitelist.Compile(st.Cfg);
     st.Targets = new HashSet<string>(st.Cfg.TargetSids, StringComparer.OrdinalIgnoreCase);
     st.Seen.Clear();
     Log.Write($"Watchdog config: enabled={st.Cfg.WatchdogEnabled} learning={st.Cfg.WatchdogLearning} targets={st.Targets.Count} allow={st.Rules.Allow.Count}");
   }
+
+  const int Done = int.MaxValue, MaxTries = 8;
 
   static void Scan(State st)
   {
@@ -131,12 +137,15 @@ static class Watchdog
           GetProcessTimes(h, out long create, out _, out _, out _);
           var key = (pid, create);
           alive.Add(key);
-          if (st.Seen.ContainsKey(key)) continue;
-          st.Seen[key] = true;
+          int tries = st.Seen.GetValueOrDefault(key);
+          if (tries >= Done) continue;
           var sid = UserSid(h);
-          if (sid == null || !st.Targets.Contains(sid)) continue;
+          // לא הצלחנו לקרוא את המשתמש (למשל תהליך שרק עולה) – ננסה שוב בסבבים הבאים, עד MaxTries פעמים
+          if (sid == null) { st.Seen[key] = tries + 1 >= MaxTries ? Done : tries + 1; continue; }
+          if (!st.Targets.Contains(sid)) { st.Seen[key] = Done; continue; }
           var path = ImagePath(h);
-          if (path == null) continue;
+          if (path == null) { st.Seen[key] = tries + 1 >= MaxTries ? Done : tries + 1; continue; }
+          st.Seen[key] = Done;
           var reason = st.Rules.Check(path);
           if (reason == null) continue;
           bool kill = !st.Cfg.WatchdogLearning;

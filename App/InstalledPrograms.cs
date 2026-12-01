@@ -100,10 +100,33 @@ static class InstalledPrograms
   {
     Log.Write("Uninstall program: " + a.Name);
     var guid = System.Text.RegularExpressions.Regex.Match(a.Uninstall, @"\{[0-9A-Fa-f\-]{36}\}");
-    if (a.Uninstall.Contains("msiexec", StringComparison.OrdinalIgnoreCase) && guid.Success)
-      return Shell.Exe("msiexec.exe", $"/x {guid.Value} /qn /norestart", 1_800_000);
-    var cmd = a.Quiet.Length > 0 ? a.Quiet : a.Uninstall;
-    return Shell.Exe("cmd.exe", "/c \"" + cmd + "\"", 1_800_000);
+    bool msi = a.Uninstall.Contains("msiexec", StringComparison.OrdinalIgnoreCase) && guid.Success;
+    // החשבון הנוכחי הוא חשבון יעד: cmd / msiexec עלולים להיות חסומים לו – הסרה שקטה של תוכנה שמותקנת לכל המחשב רצה דרך SYSTEM
+    bool target = Shell.CurrentIsTarget();
+    if (target && a.Owner.Length == 0 && (msi || a.Quiet.Length > 0))
+      return RemoveAsSystem(msi ? null : a.Quiet, msi ? guid.Value : null);
+    Shell.Result r;
+    if (msi) r = Shell.Exe("msiexec.exe", $"/x {guid.Value} /qn /norestart", 1_800_000);
+    else
+    {
+      var cmd = a.Quiet.Length > 0 ? a.Quiet : a.Uninstall;
+      r = Shell.Exe("cmd.exe", "/c \"" + cmd + "\"", 1_800_000);
+    }
+    if (target && r.Exit != 0 && r.Exit != 3010 && r.Exit != 1605)
+      return new Shell.Result(r.Exit, "ההסרה נכשלה – ייתכן שהחסימות של החשבון הזה (חשבון יעד) חוסמות את אשף ההסרה. הסר אותה מחשבון מנהל אחר, או אחרי ביטול זמני של החסימה.");
+    return r;
+  }
+
+  /// <summary>הסרה שקטה כ-SYSTEM (החסימות לא חלות עליו). מחזיר את קוד היציאה של המסיר</summary>
+  static Shell.Result RemoveAsSystem(string? quietCmd, string? msiGuid)
+  {
+    string Q(string s) => s.Replace("'", "''");
+    var script = msiGuid != null
+      ? $"$p = Start-Process -FilePath \"$env:SystemRoot\\System32\\msiexec.exe\" -ArgumentList '/x {Q(msiGuid)} /qn /norestart' -Wait -PassThru; 'EXIT=' + $p.ExitCode"
+      : $"$p = Start-Process -FilePath \"$env:SystemRoot\\System32\\cmd.exe\" -ArgumentList '/c \"{Q(quietCmd!)}\"' -Wait -PassThru -WindowStyle Hidden; 'EXIT=' + $p.ExitCode";
+    var r = Shell.PowerShellAsSystem(script, 1_800_000);
+    var m = System.Text.RegularExpressions.Regex.Match(r.Output, @"EXIT=(-?\d+)");
+    return m.Success ? new Shell.Result(int.Parse(m.Groups[1].Value), r.Output) : new Shell.Result(-1, Shell.Trunc(r.Output.Trim(), 300));
   }
 
   public static bool StillInstalled(InstalledApp a, IEnumerable<LocalUser> users) =>

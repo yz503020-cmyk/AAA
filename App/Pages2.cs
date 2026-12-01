@@ -265,7 +265,7 @@ public partial class MainWindow
     else
     {
       bool risky = InUserProfile(path) || (Cfg.TargetSids.Count > 0 && FolderAcl.UserCanWrite(dir, Cfg.TargetSids));
-      if (risky) acts.Add(Btn("התר (בדיקת חתימה)", () => AddFile(path)));
+      if (risky) acts.Add(Btn("התר (בדיקת חתימה)", async () => await AddFile(path)));
       else
       {
         if (dir.Length > 3 && !AppProfiles.IsTooBroad(dir)) acts.Add(Btn("התר תיקייה", () => AddAllowed(dir, true, "מהיומן")));
@@ -285,7 +285,15 @@ public partial class MainWindow
       Small("רכיבים שהוסרו בלשונית \"ניקוי\" לא חוזרים אוטומטית."),
       Btn("בטל את כל החסימות עכשיו", async () =>
       {
+        if (_busy) { Say("פעולה אחרת עדיין רצה. המתן שתסתיים ואז נסה שוב."); return; }
+        // כל הבדיקות והשאלות – לפני שמשנים משהו. תשובת "לא" = שום דבר לא משתנה
+        if (!Install.IsRunningInstalled() && Cfg.TargetSids.Contains(Users.CurrentSid()))
+        { Say($"החשבון שלך מסומן כחשבון יעד, אבל התוכנה לא רצה מתיקיית ההתקנה ({Install.Exe}). סגור ופתח אותה משם, ואז נסה שוב."); return; }
         if (!Confirm("לבטל את כל החסימות עכשיו?")) return;
+        // WinRE: מציעים להפעיל מחדש רק אם AAA היא שכיבתה אותה
+        bool enableRe = Cfg.WinReDisabledByUs && Recovery.WinReState() == Recovery.ReState.Disabled &&
+                        Confirm("להפעיל מחדש גם את סביבת השחזור (WinRE)?");
+
         Cfg.Policies.Clear(); Cfg.AppLockerEnabled = false; Cfg.WatchdogEnabled = false;
         Cfg.UsbOneAtATime = false; Cfg.Watermark = false; Cfg.SelfMode = 0;
         foreach (var u in UsersList.Where(u => u.HasProfile))
@@ -295,11 +303,27 @@ public partial class MainWindow
           if (UserFiles.IsProtected(u)) UserFiles.Protect(u, false);
         }
         Cfg.DesktopLocked.Clear(); Cfg.ProfileLocked.Clear();
-        await ApplyAll();
-        if (Recovery.WinReState() == Recovery.ReState.Disabled && Confirm("להפעיל מחדש גם את סביבת השחזור (WinRE)?"))
+        // שחרור תיקיות שננעלו ב"נעל כתיבה" (לכל החשבונות – גם אם חשבון היעד הוחלף מאז הנעילה)
+        var lockSids = Cfg.TargetSids.Concat(UsersList.Select(u => u.Sid)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var stillLocked = new List<string>();
+        foreach (var f in Cfg.LockedFolders)
         {
-          var res = Recovery.EnableWinRe(Cfg); Cfg.Save(); Say(res.msg);
+          if (!Directory.Exists(f)) continue;
+          FolderAcl.UnlockWrite(f, lockSids);
+          if (FolderAcl.IsLocked(f, lockSids)) stillLocked.Add(f);
         }
+        Cfg.LockedFolders = stillLocked;
+        Cfg.Save();
+        await ApplyAll(silent: true);
+        if (enableRe)
+        {
+          (bool ok, string msg) res = default;
+          var copy = Cfg;
+          await Busy("מפעיל את WinRE…", () => Task.Run(() => res = Recovery.EnableWinRe(copy)));
+          SaveImmediateFlags(c => { c.WinReDisabledByUs = copy.WinReDisabledByUs; c.BcdRecoveryDisabledByUs = copy.BcdRecoveryDisabledByUs; });
+          Say(res.msg);
+        }
+        if (stillLocked.Count > 0) Say("לא הצלחתי לשחרר את הנעילה של התיקיות:\n" + string.Join("\n", stillLocked));
       }, true, "")));
     sp.Children.Add(Card(H2("עדכון גרסה", "\uE895"),
       Small($"התוכנה מותקנת ב-{Install.Dir} ותמיד מותרת שם. כשחשבון מנהל חסום, קובץ חדש שהורדת לא ירוץ מ\"הורדות\" – לכן מעדכנים מכאן: בחר את AAA.exe החדש, והוא יחליף את המותקן ויופעל מחדש."),
