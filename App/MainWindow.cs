@@ -15,6 +15,9 @@ public partial class MainWindow : Window
   readonly Button _apply;
   readonly Button _stop;
   readonly Button _undo;
+  readonly Border _side;
+  /// <summary>הודעת השגיאה של הפעולה הארוכה האחרונה שנכשלה (ריק = לא הייתה שגיאה)</summary>
+  string _lastError = "";
   Action? _cancel;
   bool _dirty;
   bool _busy;
@@ -96,6 +99,7 @@ public partial class MainWindow : Window
     var side = new Border { Width = 92, Background = Brushes.White, BorderBrush = Line, BorderThickness = new Thickness(0, 0, 1, 0) };
     var sideSp = new StackPanel();
     side.Child = new ScrollViewer { Content = sideSp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    _side = side;
     var logoImg = new Image { Source = Logo.Src, Width = 54, Height = 54, Margin = new Thickness(0, 18, 0, 16), HorizontalAlignment = HorizontalAlignment.Center };
     RenderOptions.SetBitmapScalingMode(logoImg, BitmapScalingMode.HighQuality);
     sideSp.Children.Add(logoImg);
@@ -301,18 +305,36 @@ public partial class MainWindow : Window
     Text = text, IsReadOnly = true, FlowDirection = FlowDirection.LeftToRight, FontFamily = new FontFamily("Consolas"), Margin = new Thickness(0, 2, 0, 8),
   };
 
-  /// <summary>מריץ פעולה ארוכה ברקע ומציג סטטוס</summary>
-  internal async Task Busy(string what, Func<Task> work, Action? cancel = null)
+  /// <summary>
+  /// מריץ פעולה ארוכה ברקע ומציג סטטוס. בזמן הפעולה כל החלון נעול (חוץ מ"עצור"), כדי שלא ישנו הגדרות באמצע.
+  /// מחזיר true רק אם הפעולה רצה עד הסוף בלי שגיאה. false = לא רצה (פעולה אחרת כבר רצה) או נכשלה.
+  /// showError = false: השגיאה לא מוצגת כאן (הקורא מציג הודעה משלו לפי _lastError).
+  /// </summary>
+  internal async Task<bool> Busy(string what, Func<Task> work, Action? cancel = null, bool showError = true)
   {
-    if (_busy) { Dialogs.Say("פעולה אחרת עדיין רצה."); return; }
+    if (_busy) { Dialogs.Say("פעולה אחרת עדיין רצה."); return false; }
     _busy = true; _apply.IsEnabled = false;
+    _lastError = "";
+    _host.IsEnabled = false; _side.IsEnabled = false; _undo.IsEnabled = false;
     _cancel = cancel;
     if (cancel != null) { _stop.IsEnabled = true; _stop.Visibility = Visibility.Visible; }
     SetStatus("⏳ " + what);
     System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
-    try { await work(); }
-    catch (Exception ex) { Log.Write(what + ": " + ex); Dialogs.Say("שגיאה: " + ex.Message, warn: true); }
-    finally { System.Windows.Input.Mouse.OverrideCursor = null; _busy = false; _apply.IsEnabled = true; _cancel = null; _stop.Visibility = Visibility.Collapsed; SetStatus(null); }
+    bool ok = false;
+    try { await work(); ok = true; }
+    catch (Exception ex)
+    {
+      Log.Write(what + ": " + ex);
+      _lastError = ex.Message;
+      if (showError) Dialogs.Say("שגיאה: " + ex.Message, warn: true);
+    }
+    finally
+    {
+      System.Windows.Input.Mouse.OverrideCursor = null; _busy = false; _apply.IsEnabled = true; _cancel = null; _stop.Visibility = Visibility.Collapsed;
+      _host.IsEnabled = true; _side.IsEnabled = true; _undo.IsEnabled = true;
+      SetStatus(null);
+    }
+    return ok;
   }
 
   internal static bool Confirm(string text) => Dialogs.Say(text, yesNo: true, warn: true);
@@ -366,7 +388,7 @@ public partial class MainWindow : Window
       if (!Confirm("AppLocker במצב אכיפה בלי שום תוכנה מורשית: משתמש היעד יוכל להריץ רק את Windows עצמו. להמשיך?")) return;
 
     var msgs = new List<string>();
-    await Busy("מחיל שינויים…", () => Task.Run(() =>
+    bool ok = await Busy("מחיל שינויים…", () => Task.Run(() =>
     {
       msgs.AddRange(PolicyEngine.Apply(Cfg, UsersList));
       if (Cfg.AllowProgramFiles && (Cfg.AppLockerEnabled || Cfg.WatchdogEnabled))
@@ -382,10 +404,23 @@ public partial class MainWindow : Window
       else if (Watchdog.IsInstalled()) msgs.Add(Watchdog.Uninstall());
       msgs.Add(Agent.Sync(Cfg));
       Cfg.Save();
-    }));
+    }), showError: false);
+    var details = string.Join("\n", msgs.Where(m => !string.IsNullOrWhiteSpace(m)).Select(m => "• " + m));
+    if (!ok)
+    {
+      // נכשל באמצע: לא מסמנים "הוחל" – השינויים נשארים מסומנים כ"לא הוחלו" כדי שאפשר יהיה ללחוץ שוב
+      try { Cfg.Save(); } catch (Exception ex) { Log.Write("Save after failed apply: " + ex.Message); }
+      _dirty = true;
+      SetStatus(null);
+      Refresh();
+      Dialogs.Say("ההחלה נכשלה באמצע – חלק מהשינויים לא בוצעו. לחץ שוב \"החל שינויים\"." +
+        (_lastError.Length > 0 ? "\n\nהשגיאה: " + _lastError : "") +
+        (details.Length > 0 ? "\n\nמה שכבר בוצע:\n" + details : ""), warn: true);
+      return;
+    }
     _dirty = false;
     SetStatus(null);
     Refresh();
-    Say("השינויים הוחלו.\n\n" + string.Join("\n", msgs.Where(m => !string.IsNullOrWhiteSpace(m)).Select(m => "• " + m)));
+    Say("השינויים הוחלו.\n\n" + details);
   }
 }

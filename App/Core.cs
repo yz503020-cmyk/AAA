@@ -187,7 +187,8 @@ public class Config
 
   public bool AppLockerEnabled { get; set; }
   public bool AppLockerAuditOnly { get; set; } = true;
-  public bool AppLockerStrictPackaged { get; set; }
+  /// <summary>הגבלת אפליקציות חנות (AppLocker + וואצ'דוג). ברירת מחדל בהתקנה חדשה: דלוק. הגדרה שכבר נשמרה – לא משתנה</summary>
+  public bool AppLockerStrictPackaged { get; set; } = true;
   public bool AppLockerApplied { get; set; }
   /// <summary>מצב ההפעלה המקורי של שירות AppIDSvc לפני שהתוכנה שינתה אותו (לשחזור בביטול)</summary>
   public int? AppIdSvcOrigStart { get; set; }
@@ -198,7 +199,7 @@ public class Config
   /// <summary>חסימות "כלים מסוכנים" בתוך תיקיית Windows (לפי מזהה)</summary>
   public HashSet<string> DenyTools { get; set; } = new();
   /// <summary>קידומות שמות חבילות (WindowsApps) שמותרות במצב מחמיר</summary>
-  public List<string> AllowedPackages { get; set; } = new() { "Microsoft.Windows.Photos_" };
+  public List<string> AllowedPackages { get; set; } = new() { "Microsoft.Windows.Photos_", "Microsoft.WindowsNotepad_", "Microsoft.WindowsCalculator_" };
   /// <summary>מפרסם (חתימה) של כל חבילה מותרת, לפי שם החבילה – לכלל ה-AppLocker. חסר = Microsoft</summary>
   public Dictionary<string, string> PackagePublishers { get; set; } = new();
 

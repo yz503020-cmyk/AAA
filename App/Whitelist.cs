@@ -73,6 +73,31 @@ static class Whitelist
     else yield return s;
   }
 
+  /// <summary>האם הנתיב (קובץ, או תיקייה כש-isFolder) נמצא בתוך אחת התיקיות שפתוחות לכתיבה בתוך Windows</summary>
+  public static bool InWindowsWritable(string path, bool isFolder = false)
+  {
+    var p = isFolder ? path.TrimEnd('\\') + "\\" : path;
+    return WindowsWritableExceptions.SelectMany(ExpandPattern).Any(e => Match(p, e));
+  }
+
+  /// <summary>
+  /// קבצים שאי אפשר להתיר מהרשימה המורשית, כי חסימה אחרת גוברת עליה (בוואצ'דוג וב-AppLocker):
+  /// כלי חסום, תיקייה פתוחה לכתיבה בתוך Windows, או ממשק AAA כשהוא מוגדר כחסום.
+  /// מחזיר null אם אפשר להתיר, אחרת הסבר קצר (מה חוסם ואיך משחררים).
+  /// </summary>
+  public static string? NotAllowable(Config cfg, string path, bool isFolder = false)
+  {
+    var p = isFolder ? path.TrimEnd('\\') + "\\" : path;
+    foreach (var t in DenyTools.Where(t => cfg.DenyTools.Contains(t.Id)))
+      if (t.Paths.SelectMany(ExpandPattern).Any(e => isFolder ? (e.EndsWith("\\*") && Match(p, e)) : Match(p, e)))
+        return $"זה כלי חסום ({t.Title}). כדי להתיר אותו – לכבות אותו ברשימת \"כלים חסומים\" בלשונית \"רשימה לבנה\".";
+    if (cfg.SelfMode == 2 && !isFolder && ExpandPattern(SelfExe).Any(e => Match(p, e)))
+      return "AAA מוגדרת כחסומה בחשבון היעד (לשונית \"אודות והגדרות\").";
+    if (InWindowsWritable(path, isFolder))
+      return "הקובץ נמצא בתיקייה בתוך Windows שכל משתמש יכול לכתוב אליה (כמו Temp). קבצים משם לא מותרים אף פעם – אחרת אפשר להעתיק לשם כל תוכנה ולהריץ.";
+    return null;
+  }
+
   /// <summary>התאמת נתיב קובץ לתבנית: "X\*" = כל מה שמתחת ל-X, אחרת נתיב מדויק</summary>
   public static bool Match(string file, string expandedPattern)
   {
@@ -108,8 +133,11 @@ static class Whitelist
       if (path.StartsWith(WindowsApps, StringComparison.OrdinalIgnoreCase))
       {
         if (!StrictPackaged) return null;
+        var folder = path[WindowsApps.Length..].Split('\\')[0];
+        // רכיבי Windows (מפרסם "CN=Microsoft Windows" – מזהה המפרסם cw5n1h2txyewy בסוף שם התיקייה) – מותרים, בדיוק כמו בכלל של AppLocker
+        if (folder.EndsWith("_cw5n1h2txyewy", StringComparison.OrdinalIgnoreCase)) return null;
         // שם החבילה המדויק (מה שלפני ה-"_" הראשון בשם התיקייה) – בדיוק כמו בכלל של AppLocker
-        var pkg = path[WindowsApps.Length..].Split('\\')[0].Split('_')[0];
+        var pkg = folder.Split('_')[0];
         return Packages.Any(p => p.Trim().TrimEnd('_').Equals(pkg, StringComparison.OrdinalIgnoreCase)) ? null : "אפליקציית חנות שאינה ברשימה";
       }
       if (AllowProgramFiles && PfRoots.Any(r => path.StartsWith(r, StringComparison.OrdinalIgnoreCase)))

@@ -64,6 +64,11 @@ static class Install
     if (!(vi.ProductName ?? "").StartsWith("AAA", StringComparison.Ordinal))
       return "הקובץ שנבחר אינו AAA.";
     CopySelfTo(Exe, file);
+    // גם שירות הוואצ'דוג והסוכן (סימן המים) עוברים לגרסה החדשה מיד – בלי לחכות ל"החל שינויים"
+    try { if (Watchdog.IsInstalled()) Log.Write("Update watchdog: " + Watchdog.Install(Exe)); }
+    catch (Exception ex) { Log.Write("Update watchdog failed: " + ex.Message); }
+    try { if (File.Exists(Agent.AgentPath)) CopySelfTo(Agent.AgentPath, Exe); }
+    catch (Exception ex) { Log.Write("Update agent failed: " + ex.Message); }
     Process.Start(new ProcessStartInfo(Exe) { UseShellExecute = true });
     return "";
   }

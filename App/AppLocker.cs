@@ -60,7 +60,8 @@ static class AppLocker
   {
     string mode = cfg.AppLockerAuditOnly ? "AuditOnly" : "Enabled";
     var allowPaths = Whitelist.BaselineAllowed
-      .Concat(cfg.Allowed.Where(a => !a.IsPublisher).Select(a => a.IsFolder ? a.Path.TrimEnd('\\') + "\\*" : a.Path))
+      // היתר בתוך תיקייה פתוחה לכתיבה של Windows לא נכנס לכללים – כמו בוואצ'דוג, שם החריג גובר
+      .Concat(cfg.Allowed.Where(a => !a.IsPublisher && !Whitelist.InWindowsWritable(a.Path, a.IsFolder)).Select(a => a.IsFolder ? a.Path.TrimEnd('\\') + "\\*" : a.Path))
       .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     var targets = cfg.TargetSids.ToList();
     var admins = AdminRuleSids(cfg);

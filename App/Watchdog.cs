@@ -210,12 +210,27 @@ static class Watchdog
     catch { return "לא מותקן"; }
   }
 
-  public static string Install()
+  [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool MoveFileEx(string existing, string? newName, int flags);
+  const int MOVEFILE_DELAY_UNTIL_REBOOT = 4;
+
+  /// <summary>מחכה (עד 15 שניות) שהשירות ייעצר בפועל – "sc stop" רק מבקש עצירה וחוזר מיד</summary>
+  static void WaitStopped()
+  {
+    try
+    {
+      using var sc = new ServiceController(AppPaths.ServiceName);
+      sc.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(15));
+    }
+    catch (Exception ex) { Log.Write("Watchdog wait stop: " + ex.Message); }
+  }
+
+  /// <summary>מתקין / מעדכן את השירות. source = הקובץ שממנו מעתיקים (ברירת מחדל: הקובץ הנוכחי)</summary>
+  public static string Install(string? source = null)
   {
     AppPaths.EnsureRoot();
-    var self = Environment.ProcessPath!;
+    var self = source ?? Environment.ProcessPath!;
     bool same = string.Equals(Path.GetFullPath(self), Path.GetFullPath(AppPaths.ServiceExe), StringComparison.OrdinalIgnoreCase);
-    if (IsInstalled()) Shell.Exe("sc.exe", $"stop {AppPaths.ServiceName}");
+    if (IsInstalled()) { Shell.Exe("sc.exe", $"stop {AppPaths.ServiceName}"); WaitStopped(); }
     if (!same)
     {
       for (int i = 0; i < 20; i++)
@@ -244,9 +259,27 @@ static class Watchdog
   {
     if (!IsInstalled()) return "השירות לא מותקן.";
     Shell.Exe("sc.exe", $"stop {AppPaths.ServiceName}");
-    Thread.Sleep(1000);
+    WaitStopped();
     var r = Shell.Exe("sc.exe", $"delete {AppPaths.ServiceName}");
-    try { File.Delete(AppPaths.ServiceExe); } catch { }
+    // מחיקת הקובץ: כמה ניסיונות (התהליך עשוי להיסגר רגע אחרי העצירה); אם עדיין תפוס – יימחק בהפעלה הבאה של המחשב
+    bool deleted = !File.Exists(AppPaths.ServiceExe);
+    for (int i = 0; i < 10 && !deleted; i++)
+    {
+      try { File.Delete(AppPaths.ServiceExe); deleted = true; }
+      catch { Thread.Sleep(500); }
+    }
+    if (!deleted)
+    {
+      // משנים קודם את השם (מותר גם לקובץ שרץ), כדי שהתקנה מחדש לפני ההפעלה הבאה לא תימחק בטעות
+      try
+      {
+        var old = AppPaths.ServiceExe + "." + Guid.NewGuid().ToString("N")[..8] + ".old";
+        File.Move(AppPaths.ServiceExe, old);
+        bool queued = MoveFileEx(old, null, MOVEFILE_DELAY_UNTIL_REBOOT);
+        Log.Write("Watchdog exe still in use – " + (queued ? "will be deleted on reboot" : "delete on reboot failed"));
+      }
+      catch (Exception ex) { Log.Write("Watchdog exe delete: " + ex.Message); }
+    }
     return r.Exit == 0 ? "שירות הוואצ'דוג הוסר." : r.Output.Trim();
   }
 }

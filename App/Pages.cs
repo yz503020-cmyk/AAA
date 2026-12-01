@@ -101,18 +101,20 @@ public partial class MainWindow
         if (!Confirm("להשבית את סביבת השחזור?\n\nאחרי זה לא תהיה אפשרות \"איפוס המחשב\" או \"התחלה מתקדמת\" מתוך Windows. במקרה של תקלה תצטרך דיסק התקנה / שחזור חיצוני.\n\nזו פעולה מיידית (לא מחכה ל\"החל שינויים\").")) return;
         (bool ok, string msg) res = default;
         var copy = Cfg;
-        await Busy("משבית את WinRE…", () => Task.Run(() => res = Recovery.DisableWinRe(copy)));
+        bool ran = await Busy("משבית את WinRE…", () => Task.Run(() => res = Recovery.DisableWinRe(copy)));
         SaveImmediateFlags(c => { c.WinReDisabledByUs = copy.WinReDisabledByUs; c.BcdRecoveryDisabledByUs = copy.BcdRecoveryDisabledByUs; });
-        Say(res.msg); Refresh();
+        if (ran && res.msg != null) Say(res.msg);
+        Refresh();
       }, true, "\uE72E"));
     else
       row.Children.Add(Btn("הפעל מחדש את WinRE", async () =>
       {
         (bool ok, string msg) res = default;
         var copy = Cfg;
-        await Busy("מפעיל את WinRE…", () => Task.Run(() => res = Recovery.EnableWinRe(copy)));
+        bool ran = await Busy("מפעיל את WinRE…", () => Task.Run(() => res = Recovery.EnableWinRe(copy)));
         SaveImmediateFlags(c => { c.WinReDisabledByUs = copy.WinReDisabledByUs; c.BcdRecoveryDisabledByUs = copy.BcdRecoveryDisabledByUs; });
-        Say(res.msg); Refresh();
+        if (ran && res.msg != null) Say(res.msg);
+        Refresh();
       }, glyph: "\uE785"));
     if (Recovery.IsUefi())
       row.Children.Add(Btn("הפעל מחדש לתוך הביוס", () =>
@@ -159,7 +161,8 @@ public partial class MainWindow
       Btn(_installed == null ? "סרוק מה מותקן" : "סרוק שוב", async () =>
       {
         HashSet<string>? r = null; List<InstalledApp>? progs = null;
-        await Busy("סורק רכיבים ותוכנות מותקנים (עד דקה)…", () => Task.Run(() => { r = Debloat.Scan(); progs = InstalledPrograms.Scan(UsersList); }));
+        // הסריקה לא רצה / נכשלה – לא מוחקים את תוצאות הסריקה הקודמת
+        if (!await Busy("סורק רכיבים ותוכנות מותקנים (עד דקה)…", () => Task.Run(() => { r = Debloat.Scan(); progs = InstalledPrograms.Scan(UsersList); }))) return;
         _installed = r; _programs = progs; _toRemove.Clear(); _progToRemove.Clear();
         foreach (var it in Debloat.Items.Where(i => i.Recommended && (_installed?.Contains(i.Id) ?? false))) _toRemove.Add(it.Id);
         foreach (var a in (_programs ?? new()).Where(a => a.Risk == 2)) _progToRemove.Add(a.Key);
@@ -236,12 +239,28 @@ public partial class MainWindow
     if (_installed == null || (_toRemove.Count == 0 && _progToRemove.Count == 0)) { Say("סרוק קודם וסמן מה להסיר."); return; }
     var items = Debloat.Items.Where(i => _toRemove.Contains(i.Id)).ToList();
     var progs = (_programs ?? new()).Where(a => _progToRemove.Contains(a.Key)).ToList();
+    // תוכנה שמותקנת רק בחשבון אחר: אשף ההסרה ירוץ בחשבון הנוכחי (המנהל) ולכן עלול לא לעבוד
+    var me = Users.CurrentSid();
+    var foreign = progs.Where(a => a.Owner.Length > 0 && !a.Key.StartsWith(me + "|", StringComparison.OrdinalIgnoreCase)).ToList();
+    if (foreign.Count > 0)
+    {
+      int c = Dialogs.Choose("התוכנות הבאות מותקנות רק בחשבון אחר:\n\n" + string.Join("\n", foreign.Select(a => $"• {a.Name} (בחשבון {a.Owner})")) +
+        "\n\nהסרה מחשבון המנהל עלולה לא לעבוד, כי אשף ההסרה רץ בחשבון שלך ולא בחשבון שבו התוכנה מותקנת. מומלץ להסיר אותן מתוך החשבון שבו הן מותקנות.",
+        "דלג על התוכנות האלה (מומלץ)", "נסה להסיר בכל זאת");
+      if (c < 0) return;
+      if (c == 0)
+      {
+        progs = progs.Except(foreign).ToList();
+        foreach (var a in foreign) _progToRemove.Remove(a.Key);
+        if (items.Count == 0 && progs.Count == 0) { Refresh(); return; }
+      }
+    }
     if (!Confirm("להסיר עכשיו את ההתקנה של:\n\n" + string.Join("\n", items.Select(i => "• " + i.Title).Concat(progs.Select(a => "• " + a.Name))) +
       "\n\nזו הסרה אמיתית מהמחשב. חלק מההסרות דורשות הפעלה מחדש.")) return;
     var errs = new List<string>();
     var done = new List<string>();
     _stopRequested = false;
-    await Busy("מסיר…", () => Task.Run(() =>
+    bool ran = await Busy("מסיר…", () => Task.Run(() =>
     {
       int n = 0, total = items.Count + progs.Count;
       foreach (var it in items)
@@ -267,6 +286,8 @@ public partial class MainWindow
       _installed = Debloat.Scan();
       _programs = InstalledPrograms.Scan(UsersList);
     }), () => _stopRequested = true);
+    // לא רץ / נכשל באמצע (השגיאה כבר הוצגה) – לא מנקים את הסימונים ולא מסכמים על סמך תוצאות חלקיות
+    if (!ran) { Refresh(); return; }
     _toRemove.Clear(); _progToRemove.Clear();
 
     // סנכרון עם הרשימה הלבנה: תוכנה שהוסרה – ההיתר שלה כבר לא נחוץ
@@ -338,7 +359,7 @@ public partial class MainWindow
       Btn(_allProgs == null ? "סרוק את כל התוכנות במחשב" : "סרוק שוב", async () =>
       {
         List<InstalledApp>? r = null;
-        await Busy("סורק תוכנות מותקנות…", () => Task.Run(() => r = InstalledPrograms.Scan(UsersList)));
+        if (!await Busy("סורק תוכנות מותקנות…", () => Task.Run(() => r = InstalledPrograms.Scan(UsersList)))) return;
         _allProgs = r; _progPick.Clear(); Refresh();
       }, true, tip: "מציג את כל התוכנות שמותקנות במחשב, כדי לבחור אילו להתיר."),
       Btn("הוסף את המסומנים", () =>
@@ -385,7 +406,7 @@ public partial class MainWindow
         inner.Children.Add(Btn("חפש במחשב", async () =>
         {
           List<string>? res = null;
-          await Busy("מחפש את " + pr.Name + "…", () => Task.Run(() => res = AppProfiles.Discover(pr, UsersList)));
+          if (!await Busy("מחפש את " + pr.Name + "…", () => Task.Run(() => res = AppProfiles.Discover(pr, UsersList)))) return;
           _found[pr.Id] = res ?? new();
           Refresh();
         }));
@@ -480,11 +501,11 @@ public partial class MainWindow
 
     // ----- אפליקציות חנות -----
     var pk = Card(H2("אפליקציות חנות מותרות", "\uE719"),
-      Small("רלוונטי רק אם בלשונית \"רשימה לבנה\" הופעל \"הגבל גם אפליקציות חנות\" – רק אז AppLocker והוואצ'דוג חוסמים אפליקציות חנות (APPX/MSIX), ומותר רק מה שמסומן כאן. ברירת מחדל: תמונות."),
+      Small("רלוונטי רק אם בלשונית \"רשימה לבנה\" הופעל \"הגבל גם אפליקציות חנות\" – רק אז AppLocker והוואצ'דוג חוסמים אפליקציות חנות (APPX/MSIX), ומותר רק מה שמסומן כאן. ברירת מחדל: תמונות, פנקס רשימות ומחשבון."),
       Btn(_storeApps == null ? "סרוק את אפליקציות החנות שבמחשב" : "סרוק שוב", async () =>
       {
         List<(string, string)>? r = null;
-        await Busy("סורק אפליקציות חנות…", () => Task.Run(() => r = StoreApps()));
+        if (!await Busy("סורק אפליקציות חנות…", () => Task.Run(() => r = StoreApps()))) return;
         _storeApps = r; Refresh();
       }, true, tip: "מציג את אפליקציות החנות שבמחשב, כדי לבחור אילו להתיר."));
     var pksp = (StackPanel)pk.Child;
@@ -569,7 +590,8 @@ public partial class MainWindow
     // בדיקת החתימה מריצה PowerShell – ברקע, כדי שהחלון לא יקפא
     if (_busy) { Say("פעולה אחרת עדיין רצה. המתן שתסתיים ואז נסה שוב."); return; }
     Signing.Info? info = null;
-    await Busy("בודק חתימה דיגיטלית…", () => Task.Run(() => info = Signing.Read(file)));
+    // הבדיקה לא רצה / נכשלה – לא מציגים "לא חתום" בטעות
+    if (!await Busy("בודק חתימה דיגיטלית…", () => Task.Run(() => info = Signing.Read(file)))) return;
     if (info != null)
     {
       int c = Dialogs.Choose($"הקובץ נמצא בתיקייה שהמשתמש יכול לכתוב אליה.\n\n{file}\n\nהוא חתום דיגיטלית:\nמפרסם: {info.Publisher}\nמוצר: {info.Product}\n\nהיתר לפי חתימה מאשר רק קבצים שהמפרסם הזה חתם עליהם – גם אם יחליפו את הקובץ, תוכנה אחרת לא תרוץ.",
@@ -601,6 +623,9 @@ public partial class MainWindow
       return;
     }
     if (Cfg.Allowed.Any(a => !a.IsPublisher && a.Path.Equals(path, StringComparison.OrdinalIgnoreCase))) return;
+    // היתר שלא יעבוד (חסימה אחרת גוברת) – לא מוסיפים, ומסבירים למה
+    var why = Whitelist.NotAllowable(Cfg, path, folder);
+    if (why != null) { Dialogs.Say($"אי אפשר להתיר את \"{path}\":\n\n{why}", warn: true); return; }
     Cfg.Allowed.Add(new AllowedEntry { Path = path, IsFolder = folder, Source = source });
     MarkDirty();
     if (refresh) Refresh();

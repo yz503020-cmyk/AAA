@@ -43,11 +43,16 @@ public partial class MainWindow
       msp.Children.Add(Btn("סרוק עכשיו תיקיות פתוחות לכתיבה", async () =>
       {
         List<string>? r = null;
-        await Busy("סורק את Program Files…", () => Task.Run(() => r = ProgramFilesScan.FindWritable(Cfg.TargetSids)));
-        Cfg.PfWritable = r ?? new(); MarkDirty(); Refresh();
+        // הסריקה לא רצה / נכשלה – לא מוחקים את רשימת התיקיות שכבר נמצאה
+        if (!await Busy("סורק את Program Files…", () => Task.Run(() => r = ProgramFilesScan.FindWritable(Cfg.TargetSids))) || r == null) return;
+        Cfg.PfWritable = r; MarkDirty(); Refresh();
         Say(Cfg.PfWritable.Count == 0 ? "לא נמצאו תיקיות פתוחות לכתיבה ב-Program Files." : $"נמצאו {Cfg.PfWritable.Count} תיקיות. הן יוחרגו בהחלה הבאה.");
       }));
     }
+    // אפליקציות חנות – משפיע גם על AppLocker וגם על הוואצ'דוג, ולכן כאן ולא בכרטיס של AppLocker
+    msp.Children.Add(Toggle("הגבל גם אפליקציות חנות (APPX / MSIX)", null, Cfg.AppLockerStrictPackaged, on => { Cfg.AppLockerStrictPackaged = on; Refresh(); },
+      warn: Cfg.AppLockerStrictPackaged ? null : "כבוי: המשתמש יכול להתקין לעצמו מהחנות דפדפן (Firefox, Brave ועוד) – והוא ירוץ",
+      tip: Tips.StrictPackaged + "\n\nחל גם על AppLocker וגם על הוואצ'דוג. אפליקציות מותרות – בלשונית \"תוכנות מורשות\" (אפליקציות חנות מותרות)."));
     sp.Children.Add(mode);
 
     // ----- AppLocker -----
@@ -59,7 +64,6 @@ public partial class MainWindow
     alsp.Children.Add(Toggle("הפעל AppLocker", null, Cfg.AppLockerEnabled, on => Cfg.AppLockerEnabled = on, tip: Tips.AppLocker));
     alsp.Children.Add(Dialogs.Segment(new[] { "מצב בדיקה בלבד (רק נרשם ביומן)", "מצב אכיפה (חוסם)" }, Cfg.AppLockerAuditOnly ? 0 : 1,
       k => { Cfg.AppLockerAuditOnly = k == 0; MarkDirty(); }));
-    alsp.Children.Add(Toggle("הגבל גם אפליקציות חנות (APPX / MSIX)", null, Cfg.AppLockerStrictPackaged, on => Cfg.AppLockerStrictPackaged = on, tip: Tips.StrictPackaged));
     alsp.Children.Add(Small("הכללים: מנהלים שאינם חשבון יעד – הכל (לפי החשבון האישי, גם בלי \"הפעל כמנהל\"). כולם – תיקיית Windows (בלי התיקיות הפתוחות לכתיבה), תיקיות מאושרות, היתרים לפי חתימה" + (Cfg.AllowProgramFiles ? ", Program Files (עם חריגים)" : "") + ". קובצי התקנה (MSI) – רק מנהלים. סקריפטים (bat, ps1, vbs, js) – רק מתוך המקומות המותרים. DLL – לא נבדקים."));
     alsp.Children.Add(Btn("הצג את קובץ הכללים שייווצר", () =>
     {
@@ -149,6 +153,7 @@ public partial class MainWindow
   }
 
   bool IsAllowedNow(string path) =>
+    Whitelist.NotAllowable(Cfg, path) == null &&
     Cfg.Allowed.Any(a => !a.IsPublisher && (a.IsFolder ? path.StartsWith(a.Path.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) : a.Path.Equals(path, StringComparison.OrdinalIgnoreCase)));
 
   UIElement PageLog()
@@ -165,7 +170,7 @@ public partial class MainWindow
       Btn("רענן", async () =>
       {
         List<AppLocker.Hit>? r = null;
-        await Busy("קורא את היומנים…", () => Task.Run(() => r = AppLocker.RecentEvents()));
+        if (!await Busy("קורא את היומנים…", () => Task.Run(() => r = AppLocker.RecentEvents()))) return;
         _alHits = r; _logStamp = DateTime.Now; Refresh();
       }, true, "\uE72C"),
       Small($"עודכן: {_logStamp:HH:mm:ss}" + (_alHits == null ? " · אירועי AppLocker עוד לא נטענו – לחץ \"רענן\"" : ""))));
@@ -197,7 +202,14 @@ public partial class MainWindow
       inner.Children.Add(Small($"זוהו {files.Count} קבצים / תהליכים של {name} · {items.Count} פעמים · אחרון: {last:dd/MM HH:mm}" + (users.Length > 0 ? " · " + users : "") +
         " · " + string.Join(" + ", items.Select(x => x.Source).Distinct())));
 
-      if (!allAllowed)
+      // קבצים שחסימה אחרת גוברת עליהם (כלי חסום / תיקייה פתוחה לכתיבה בתוך Windows) – אין להם כפתור "אשר"
+      var allowable = files.Where(f => Whitelist.NotAllowable(Cfg, f.Path) == null).ToList();
+      if (!allAllowed && allowable.Count < files.Count)
+      {
+        var why = Whitelist.NotAllowable(Cfg, files.First(f => !allowable.Contains(f)).Path)!;
+        inner.Children.Add(Small((allowable.Count == 0 ? "אי אפשר להתיר מכאן: " : $"{files.Count - allowable.Count} מהקבצים לא ניתנים להתרה מכאן: ") + why, Warn));
+      }
+      if (!allAllowed && allowable.Count > 0)
       {
         var acts = Row();
         var k = key;
@@ -208,7 +220,7 @@ public partial class MainWindow
         }
         else
         {
-          acts.Children.Add(Btn(files.Count > 1 ? $"אשר את כל {files.Count}" : "אשר", () => ApproveGroup(files.Select(f => f.Path).ToList()), true, "\uE73E"));
+          acts.Children.Add(Btn(allowable.Count > 1 ? $"אשר את כל {allowable.Count}" : "אשר", () => ApproveGroup(allowable.Select(f => f.Path).ToList()), true, "\uE73E"));
           if (files.Count > 1)
             acts.Children.Add(Btn(_logExpanded.Contains(k) ? "הסתר את הפירוט" : "בחר ידנית", () => { if (!_logExpanded.Remove(k)) _logExpanded.Add(k); Refresh(); }, glyph: "\uE8FD"));
         }
@@ -242,8 +254,8 @@ public partial class MainWindow
   async Task AllowPackage(string pkg)
   {
     string pub = "";
-    await Busy("בודק את האפליקציה…", () => Task.Run(() =>
-      pub = Shell.PowerShell($"(Get-AppxPackage -AllUsers -Name '{pkg.Replace("'", "''")}' | Select-Object -First 1).Publisher").Output.Trim()));
+    if (!await Busy("בודק את האפליקציה…", () => Task.Run(() =>
+      pub = Shell.PowerShell($"(Get-AppxPackage -AllUsers -Name '{pkg.Replace("'", "''")}' | Select-Object -First 1).Publisher").Output.Trim()))) return;
     if (!Cfg.AllowedPackages.Any(x => x.TrimEnd('_').Equals(pkg, StringComparison.OrdinalIgnoreCase))) Cfg.AllowedPackages.Add(pkg + "_");
     if (pub.StartsWith("CN=")) Cfg.PackagePublishers[pkg] = pub;
     MarkDirty(); Refresh();
@@ -264,8 +276,15 @@ public partial class MainWindow
     }
     else
     {
+      var why = Whitelist.NotAllowable(Cfg, path);
       bool risky = InUserProfile(path) || (Cfg.TargetSids.Count > 0 && FolderAcl.UserCanWrite(dir, Cfg.TargetSids));
-      if (risky) acts.Add(Btn("התר (בדיקת חתימה)", async () => await AddFile(path)));
+      if (why != null)
+      {
+        main.Children.Add(Small("אי אפשר להתיר מכאן: " + why, Warn));
+        // היתר ישן שלא עובד – אפשר לפחות להסיר אותו מהרשימה
+        if (exact != null) acts.Add(Btn("הסר היתר שלא עובד", () => { Cfg.Allowed.Remove(exact); MarkDirty(); Refresh(); }, glyph: ""));
+      }
+      else if (risky) acts.Add(Btn("התר (בדיקת חתימה)", async () => await AddFile(path)));
       else
       {
         if (dir.Length > 3 && !AppProfiles.IsTooBroad(dir)) acts.Add(Btn("התר תיקייה", () => AddAllowed(dir, true, "מהיומן")));
@@ -319,27 +338,26 @@ public partial class MainWindow
         {
           (bool ok, string msg) res = default;
           var copy = Cfg;
-          await Busy("מפעיל את WinRE…", () => Task.Run(() => res = Recovery.EnableWinRe(copy)));
+          bool ran = await Busy("מפעיל את WinRE…", () => Task.Run(() => res = Recovery.EnableWinRe(copy)));
           SaveImmediateFlags(c => { c.WinReDisabledByUs = copy.WinReDisabledByUs; c.BcdRecoveryDisabledByUs = copy.BcdRecoveryDisabledByUs; });
-          Say(res.msg);
+          if (ran && res.msg != null) Say(res.msg);
         }
         if (stillLocked.Count > 0) Say("לא הצלחתי לשחרר את הנעילה של התיקיות:\n" + string.Join("\n", stillLocked));
       }, true, "")));
     sp.Children.Add(Card(H2("עדכון גרסה", "\uE895"),
       Small($"התוכנה מותקנת ב-{Install.Dir} ותמיד מותרת שם. כשחשבון מנהל חסום, קובץ חדש שהורדת לא ירוץ מ\"הורדות\" – לכן מעדכנים מכאן: בחר את AAA.exe החדש, והוא יחליף את המותקן ויופעל מחדש."),
-      Btn("עדכן מקובץ…", () =>
+      Btn("עדכן מקובץ…", async () =>
       {
         var dlg = new Microsoft.Win32.OpenFileDialog { Title = "בחר את AAA.exe החדש", Filter = "AAA.exe|AAA.exe|תוכנות (*.exe)|*.exe" };
         if (dlg.ShowDialog(this) != true) return;
         if (!Confirm("להחליף את התוכנה בגרסה שנבחרה ולהפעיל אותה מחדש?")) return;
-        try
-        {
-          var err = Install.UpdateFrom(dlg.FileName);
-          if (err.Length > 0) { Say(err); return; }
-          _dirty = false;
-          Application.Current.Shutdown();
-        }
-        catch (Exception ex) { Say("העדכון נכשל: " + ex.Message); }
+        var file = dlg.FileName;
+        string err = "";
+        // ברקע: מחליף גם את שירות הוואצ'דוג ואת הסוכן (עד כמה שניות)
+        if (!await Busy("מעדכן…", () => Task.Run(() => err = Install.UpdateFrom(file)))) return;
+        if (err.Length > 0) { Say(err); return; }
+        _dirty = false;
+        Application.Current.Shutdown();
       }, glyph: "\uE896")));
     sp.Children.Add(Card(H2("קבצים", ""),
       Small("ההגדרות, היומנים וקובץ הכללים נמצאים ב:"),

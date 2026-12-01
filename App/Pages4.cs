@@ -71,7 +71,7 @@ public partial class MainWindow
 
     // ----- כתיבה -----
     var wr = Card(H2("כתיבה לשולחן העבודה ולתיקיות האישיות", ""),
-      Small("נועד למנוע העברת קבצים (למשל מדיסק-און-קי לדיסק-און-קי דרך המחשב): המשתמש לא יוכל ליצור קבצים או תיקיות חדשים. קבצים קיימים נשארים פתוחים לעריכה. חל מיד."));
+      Small("נועד למנוע העברת קבצים (למשל מדיסק-און-קי לדיסק-און-קי דרך המחשב): המשתמש לא יוכל ליצור קבצים או תיקיות חדשים. קבצים קיימים נשארים פתוחים לעריכה – אבל תוכנות ששומרות דרך קובץ זמני (כמו וורד) עלולות לא להצליח לשמור גם מסמך קיים, לכן כדאי לבדוק לפני הפעלה. חל מיד."));
     var wsp = (StackPanel)wr.Child;
     if (u != null)
     {
@@ -79,16 +79,27 @@ public partial class MainWindow
       bool dl = Cfg.DesktopLocked.Contains(uu.Sid), pl = Cfg.ProfileLocked.Contains(uu.Sid);
       wsp.Children.Add(Toggle($"חסום יצירת קבצים על שולחן העבודה של {uu.Name}", null, dl, on =>
       {
-        Say(UserFiles.LockCreate(uu, new[] { UserFiles.Desktop(uu) }, on));
+        // שולחן העבודה הוא גם אחת מ"התיקיות האישיות": אם הנעילה שלהן עדיין דולקת – שולחן העבודה נשאר נעול
+        if (!on && Cfg.ProfileLocked.Contains(uu.Sid))
+          Say("שולחן העבודה נשאר נעול, כי \"חסום יצירת קבצים בכל התיקיות האישיות\" עדיין דולק (שולחן העבודה הוא אחת מהן).");
+        else Say(UserFiles.LockCreate(uu, new[] { UserFiles.Desktop(uu) }, on));
         SaveImmediateFlags(c => { c.DesktopLocked.Remove(uu.Sid); if (on) c.DesktopLocked.Add(uu.Sid); });
         Refresh();
       }, dirty: false, tip: Tips.DesktopLock));
       wsp.Children.Add(Toggle($"חסום יצירת קבצים בכל התיקיות האישיות של {uu.Name}", null, pl, on =>
       {
-        Say(UserFiles.LockCreate(uu, UserFiles.PersonalFolders(uu), on));
+        var folders = UserFiles.PersonalFolders(uu).ToList();
+        // בכיבוי: אם הנעילה של שולחן העבודה עדיין דולקת – לא משחררים אותו
+        bool keepDesk = !on && Cfg.DesktopLocked.Contains(uu.Sid);
+        if (keepDesk)
+        {
+          var desk = UserFiles.Desktop(uu).TrimEnd('\\');
+          folders = folders.Where(f => !f.TrimEnd('\\').Equals(desk, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+        Say(UserFiles.LockCreate(uu, folders, on) + (keepDesk ? "\nשולחן העבודה נשאר נעול, כי \"חסום יצירת קבצים על שולחן העבודה\" עדיין דולק." : ""));
         SaveImmediateFlags(c => { c.ProfileLocked.Remove(uu.Sid); if (on) c.ProfileLocked.Add(uu.Sid); });
         Refresh();
-      }, dirty: false, warn: "וורד ותוכנות אחרות לא יוכלו לשמור מסמכים חדשים בתיקיות האלה (עריכת מסמך קיים – כן)",
+      }, dirty: false, warn: "וורד ותוכנות אחרות לא יוכלו לשמור מסמכים חדשים בתיקיות האלה. ייתכן שגם שמירה של מסמך קיים בוורד תיכשל (וורד יוצר קבצים זמניים ליד המסמך) – לבדוק לפני הפעלה",
         tip: Tips.ProfileLock));
     }
     sp.Children.Add(wr);
@@ -208,7 +219,7 @@ public partial class MainWindow
   async Task CheckUpdate()
   {
     string? tag = null, url = null, err = null;
-    await Busy("בודק עדכונים…", () => Task.Run(async () =>
+    if (!await Busy("בודק עדכונים…", () => Task.Run(async () =>
     {
       try
       {
@@ -221,7 +232,7 @@ public partial class MainWindow
           if (a.GetProperty("name").GetString() == "AAA.exe") url = a.GetProperty("browser_download_url").GetString();
       }
       catch (Exception ex) { err = ex.Message; }
-    }));
+    }))) return;
     if (err != null || tag == null) { Say("לא הצלחתי לבדוק עדכונים (ייתכן שאין חיבור לאינטרנט או שהסינון חוסם את GitHub).\n\n" + err + "\n\nאפשר להוריד ידנית מדף ההורדות."); return; }
     if (!Version.TryParse(tag.TrimStart('v', 'V'), out var latest) || latest <= new Version(CurrentVersion.Major, CurrentVersion.Minor, Math.Max(0, CurrentVersion.Build)))
     { Say($"יש לך את הגרסה העדכנית ({CurrentVersion})."); return; }
@@ -229,7 +240,7 @@ public partial class MainWindow
     if (!Confirm($"יש גרסה חדשה: {tag} (מותקנת: {CurrentVersion}).\n\nלהוריד ולהתקין עכשיו? התוכנה תיסגר ותיפתח מחדש.")) return;
     var file = Path.Combine(Path.GetTempPath(), "AAA-update.exe");
     string? derr = null;
-    await Busy("מוריד את הגרסה החדשה…", () => Task.Run(async () =>
+    if (!await Busy("מוריד את הגרסה החדשה…", () => Task.Run(async () =>
     {
       try
       {
@@ -238,9 +249,11 @@ public partial class MainWindow
         await File.WriteAllBytesAsync(file, await http.GetByteArrayAsync(url));
       }
       catch (Exception ex) { derr = ex.Message; }
-    }));
+    }))) return;
     if (derr != null) { Say("ההורדה נכשלה: " + derr); return; }
-    var e2 = Install.UpdateFrom(file);
+    string e2 = "";
+    // ברקע: מחליף גם את שירות הוואצ'דוג ואת הסוכן (עד כמה שניות)
+    if (!await Busy("מתקין את הגרסה החדשה…", () => Task.Run(() => e2 = Install.UpdateFrom(file)))) return;
     if (e2.Length > 0) { Say(e2); return; }
     _dirty = false;
     Application.Current.Shutdown();

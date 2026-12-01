@@ -115,7 +115,15 @@ public partial class MainWindow
     if (!Cfg.AppLockerEnabled && !Cfg.WatchdogEnabled) l.Add((2, "גם AppLocker וגם הוואצ'דוג כבויים – כל תוכנה תרוץ.", "רשימה לבנה"));
     if (Cfg.AppLockerEnabled && Cfg.AppLockerAuditOnly) l.Add((1, "AppLocker במצב בדיקה – לא חוסם כלום עד שתעבור לאכיפה.", "רשימה לבנה"));
     if (Cfg.WatchdogEnabled && Cfg.WatchdogLearning) l.Add((1, "הוואצ'דוג במצב למידה – לא סוגר כלום עד שתכבה את מצב הלמידה.", "רשימה לבנה"));
-    if (Cfg.AppLockerEnabled && !Cfg.AppLockerStrictPackaged) l.Add((1, "אפליקציות חנות (APPX/MSIX) לא מוגבלות – כל אפליקציה חתומה תרוץ, כולל החנות.", "רשימה לבנה"));
+    if ((Cfg.AppLockerEnabled || Cfg.WatchdogEnabled) && !Cfg.AppLockerStrictPackaged)
+      l.Add((2, "אפליקציות חנות (APPX/MSIX) לא מוגבלות – המשתמש יכול להתקין לעצמו מהחנות דפדפן (Firefox, Brave ועוד) והוא ירוץ. להדליק \"הגבל גם אפליקציות חנות\".", "רשימה לבנה"));
+    // במצב מחמיר WebView2 (רכיב התצוגה של Edge) חסום אם לא הותר – חלק מ-Windows ומתוכנות משתמשים בו
+    if ((Cfg.AppLockerEnabled || Cfg.WatchdogEnabled) && !Cfg.AllowProgramFiles &&
+        !Cfg.Allowed.Any(a => !a.IsPublisher && a.Path.Contains("EdgeWebView", StringComparison.OrdinalIgnoreCase)))
+      l.Add((0, "במצב מחמיר רכיב WebView2 חסום. אם חלקים ב-Windows או בתוכנות לא נפתחים – להוסיף את הפרופיל של וורד או את התיקייה EdgeWebView (ב-Program Files (x86)\\Microsoft).", "תוכנות מורשות"));
+    // הוואצ'דוג בודק כל רבע שנייה – תוכנה קצרה מאוד יכולה להספיק לרוץ. AppLocker באכיפה חוסם לפני שהיא עולה
+    if (Cfg.WatchdogEnabled && !(Cfg.AppLockerEnabled && !Cfg.AppLockerAuditOnly))
+      l.Add((0, "הוואצ'דוג לבד לא תופס תוכנות שרצות לזמן קצר מאוד (הוא בודק כל רבע שנייה). לנעילה מלאה – AppLocker במצב אכיפה.", "רשימה לבנה"));
     if (Recovery.WinReState() != Recovery.ReState.Disabled) l.Add((2, "סביבת השחזור (WinRE) פעילה – אפשר לאפס את המחשב או לפתוח שורת פקודה לפני Windows.", "ביוס ו-WinRE"));
     int bios = Recovery.BiosChecklist.Count(i => i.Id != "winre" && !Cfg.BiosChecklist.GetValueOrDefault(i.Id));
     if (bios > 0) l.Add((2, $"{bios} פריטים ברשימת נעילת הביוס לא סומנו כבוצעו – בלי נעילת ביוס אפשר לעלות מ-USB ולעקוף הכל.", "ביוס ו-WinRE"));
@@ -160,6 +168,7 @@ public partial class MainWindow
     foreach (var a in saved.Allowed.Where(a => !Cfg.Allowed.Any(b => K(b) == K(a))).ToList()) { var x = a; l.Add(($"היתר הוסר: {x.Path}", c => c.Allowed.Add(x))); }
     foreach (var p in Cfg.AllowedPackages.Except(saved.AllowedPackages, StringComparer.OrdinalIgnoreCase).ToList()) { var x = p; l.Add(($"אפליקציית חנות הותרה: {x}", c => c.AllowedPackages.Remove(x))); }
     foreach (var p in saved.AllowedPackages.Except(Cfg.AllowedPackages, StringComparer.OrdinalIgnoreCase).ToList()) { var x = p; l.Add(($"אפליקציית חנות הוסרה: {x}", c => c.AllowedPackages.Add(x))); }
+    if (Cfg.SelfPasswordHash != saved.SelfPasswordHash) { var old = saved.SelfPasswordHash; l.Add(("סיסמת AAA שונתה", c => c.SelfPasswordHash = old)); }
     var simple = new (string name, string label)[]
     {
       ("AllowProgramFiles", "מצב הרשימה (מחמיר/רגיל)"), ("AppLockerEnabled", "הפעלת AppLocker"), ("AppLockerAuditOnly", "מצב AppLocker (בדיקה/אכיפה)"),
