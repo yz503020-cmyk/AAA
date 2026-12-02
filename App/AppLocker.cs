@@ -261,12 +261,27 @@ static class AppLocker
     return list.OrderByDescending(h => h.Time).ToList();
   }
 
+  /// <summary>
+  /// מתרגם נתיב מאירוע AppLocker לנתיב אמיתי. ב-AppLocker המשתנה %PROGRAMFILES% מכסה גם את Program Files (x86),
+  /// ו-%SYSTEM32% מכסה גם את SysWOW64 – לכן בודקים איפה הקובץ באמת נמצא.
+  /// </summary>
   static string ExpandAppLockerPath(string p)
   {
     var win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-    return p.Replace("%OSDRIVE%", Path.GetPathRoot(win)!.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)
-            .Replace("%WINDIR%", win, StringComparison.OrdinalIgnoreCase)
-            .Replace("%SYSTEM32%", Path.Combine(win, "System32"), StringComparison.OrdinalIgnoreCase)
-            .Replace("%PROGRAMFILES%", Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), StringComparison.OrdinalIgnoreCase);
+    var s = p.Replace("%OSDRIVE%", Path.GetPathRoot(win)!.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)
+             .Replace("%WINDIR%", win, StringComparison.OrdinalIgnoreCase);
+    s = PickExisting(s, "%SYSTEM32%", Path.Combine(win, "System32"), Path.Combine(win, "SysWOW64"));
+    s = PickExisting(s, "%PROGRAMFILES%", Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86));
+    return s;
+  }
+
+  /// <summary>מחליף את המשתנה בתיקייה הראשונה שבה הקובץ קיים (אם לא נמצא באף אחת – בראשונה)</summary>
+  static string PickExisting(string s, string variable, string first, string second)
+  {
+    if (!s.Contains(variable, StringComparison.OrdinalIgnoreCase)) return s;
+    var a = s.Replace(variable, first, StringComparison.OrdinalIgnoreCase);
+    if (File.Exists(a) || second.Length == 0 || second.Equals(first, StringComparison.OrdinalIgnoreCase)) return a;
+    var b = s.Replace(variable, second, StringComparison.OrdinalIgnoreCase);
+    return File.Exists(b) ? b : a;
   }
 }

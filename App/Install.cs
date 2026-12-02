@@ -57,6 +57,30 @@ static class Install
     Log.Write("Installed to " + target);
   }
 
+  /// <summary>
+  /// מוחק קבצים ישנים שנשארו מעדכון (AAA.exe.old, AAAAgent.exe.old) – אחרת הם נשארים בתיקייה המותרת ואפשר להפעיל אותם.
+  /// רץ ברקע עם כמה ניסיונות, כי העותק הישן עשוי להיסגר רק רגע אחרי שהחדש נפתח. מה שעדיין תפוס – יימחק בפתיחה הבאה.
+  /// </summary>
+  public static void CleanupOld()
+  {
+    var files = new[] { Exe + ".old", Agent.AgentPath + ".old" };
+    Task.Run(() =>
+    {
+      for (int i = 0; i < 10; i++)
+      {
+        bool left = false;
+        foreach (var f in files)
+        {
+          try { if (File.Exists(f)) File.Delete(f); }
+          catch { left = true; }
+        }
+        if (!left) return;
+        Thread.Sleep(1000);
+      }
+      Log.Write("CleanupOld: old file still in use – will retry next start");
+    });
+  }
+
   /// <summary>עדכון גרסה מתוך התוכנה: הקובץ שנבחר חייב להיות של AAA</summary>
   public static string UpdateFrom(string file)
   {

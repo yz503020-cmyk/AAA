@@ -39,6 +39,7 @@ static class Program
 
     // התקנה עצמית ל-Program Files\AAA (תמיד מותרת) והפעלה משם
     if (Install.EnsureInstalledAndRelaunch(args)) return 0;
+    if (Install.IsRunningInstalled()) Install.CleanupOld();
 
     var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
     app.DispatcherUnhandledException += (s, e) =>

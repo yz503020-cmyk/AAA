@@ -388,6 +388,8 @@ public partial class MainWindow : Window
       if (!Confirm("AppLocker במצב אכיפה בלי שום תוכנה מורשית: משתמש היעד יוכל להריץ רק את Windows עצמו. להמשיך?")) return;
 
     var msgs = new List<string>();
+    // AppLocker יכול להיכשל בלי לזרוק שגיאה – זוכרים את זה כדי לא להציג "הוחלו" בטעות
+    bool appLockerFailed = false;
     bool ok = await Busy("מחיל שינויים…", () => Task.Run(() =>
     {
       msgs.AddRange(PolicyEngine.Apply(Cfg, UsersList));
@@ -397,8 +399,8 @@ public partial class MainWindow : Window
         Cfg.PfWritable = ProgramFilesScan.FindWritable(Cfg.TargetSids);
         if (Cfg.PfWritable.Count > 0) msgs.Add($"נמצאו {Cfg.PfWritable.Count} תיקיות פתוחות לכתיבה ב-Program Files – הן הוחרגו מההיתר.");
       }
-      if (Cfg.AppLockerEnabled) msgs.Add(AppLocker.Apply(Cfg).msg);
-      else if (Cfg.AppLockerApplied) msgs.Add(AppLocker.Clear(Cfg).msg);
+      if (Cfg.AppLockerEnabled) { var al = AppLocker.Apply(Cfg); msgs.Add(al.msg); if (!al.ok) appLockerFailed = true; }
+      else if (Cfg.AppLockerApplied) { var al = AppLocker.Clear(Cfg); msgs.Add(al.msg); if (!al.ok) appLockerFailed = true; }
       Cfg.Save();
       if (Cfg.WatchdogEnabled || Cfg.UsbOneAtATime) msgs.Add(Watchdog.Install());
       else if (Watchdog.IsInstalled()) msgs.Add(Watchdog.Uninstall());
@@ -416,6 +418,15 @@ public partial class MainWindow : Window
       Dialogs.Say("ההחלה נכשלה באמצע – חלק מהשינויים לא בוצעו. לחץ שוב \"החל שינויים\"." +
         (_lastError.Length > 0 ? "\n\nהשגיאה: " + _lastError : "") +
         (details.Length > 0 ? "\n\nמה שכבר בוצע:\n" + details : ""), warn: true);
+      return;
+    }
+    if (appLockerFailed)
+    {
+      // השאר הוחל, אבל AppLocker לא – הכפתור "החל שינויים" נשאר מסומן כדי שאפשר יהיה לנסות שוב
+      _dirty = true;
+      SetStatus(null);
+      Refresh();
+      Dialogs.Say("חלק מהשינויים לא הוחלו: AppLocker נכשל. לחץ שוב \"החל שינויים\".\n\n" + details, warn: true);
       return;
     }
     _dirty = false;

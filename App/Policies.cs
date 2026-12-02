@@ -41,7 +41,7 @@ static class PolicyCatalog
   /// <summary>"הרץ רק תוכנות מורשות": שמות הקבצים מהרשימה המורשית + AAA עצמה</summary>
   static RegOp[] RestrictRunOps(Config cfg, IReadOnlyList<LocalUser> _)
   {
-    var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase) { "AAA.exe" };
+    var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase) { "AAA.exe", Agent.ExeName };
     foreach (var a in cfg.Allowed)
     {
       try

@@ -149,8 +149,9 @@ static class Watchdog
           var reason = st.Rules.Check(path);
           if (reason == null) continue;
           bool kill = !st.Cfg.WatchdogLearning;
-          if (kill) TerminateProcess(h, 1260);
-          WriteBlocked(sid, path, reason, kill);
+          // רושמים "נסגר" רק אם הסגירה באמת הצליחה
+          bool killFailed = kill && !TerminateProcess(h, 1260);
+          WriteBlocked(sid, path, reason, kill, killFailed);
         }
         finally { CloseHandle(h); }
       }
@@ -160,13 +161,15 @@ static class Watchdog
       foreach (var k in st.Seen.Keys.Where(k => !alive.Contains(k)).ToList()) st.Seen.Remove(k);
   }
 
-  static void WriteBlocked(string sid, string path, string reason, bool killed)
+  const string KillFailedText = "הסגירה נכשלה";
+
+  static void WriteBlocked(string sid, string path, string reason, bool killed, bool killFailed = false)
   {
     try
     {
       var fi = new FileInfo(AppPaths.BlockedLog);
       if (fi.Exists && fi.Length > 1_000_000) { File.Delete(AppPaths.BlockedLog + ".old"); fi.MoveTo(AppPaths.BlockedLog + ".old"); }
-      File.AppendAllText(AppPaths.BlockedLog, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}\t{sid}\t{(killed ? "נסגר" : "למידה")}\t{reason}\t{path}{Environment.NewLine}", Encoding.UTF8);
+      File.AppendAllText(AppPaths.BlockedLog, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}\t{sid}\t{(killFailed ? KillFailedText : killed ? "נסגר" : "למידה")}\t{reason}\t{path}{Environment.NewLine}", Encoding.UTF8);
     }
     catch { }
   }
@@ -189,7 +192,8 @@ static class Watchdog
         if (f.Length < 5) continue;
         if (!names.TryGetValue(f[1], out var nm)) names[f[1]] = nm = Users.NameOf(f[1]) ?? f[1];
         DateTime.TryParse(f[0], out var t);
-        list.Add(new Entry(t, nm, f[2] == "נסגר", f[3], f[4]));
+        var reason = f[2] == KillFailedText ? "⚠ הסגירה נכשלה – התוכנה המשיכה לרוץ · " + f[3] : f[3];
+        list.Add(new Entry(t, nm, f[2] == "נסגר", reason, f[4]));
       }
     }
     catch (Exception ex) { Log.Write("ReadBlocked: " + ex.Message); }

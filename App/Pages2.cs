@@ -152,12 +152,14 @@ public partial class MainWindow
     return Path.GetDirectoryName(path) ?? path;
   }
 
-  bool IsAllowedNow(string path) =>
-    Whitelist.NotAllowable(Cfg, path) == null &&
-    Cfg.Allowed.Any(a => !a.IsPublisher && (a.IsFolder ? path.StartsWith(a.Path.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) : a.Path.Equals(path, StringComparison.OrdinalIgnoreCase)));
+  /// <summary>הכללים שבודקים מולם ביומן – אותם כללים בדיוק של הוואצ'דוג (נתיב, חתימה דיגיטלית, מצב רגיל, אפליקציות חנות). נבנים מחדש בכל הצגה של היומן</summary>
+  Whitelist.Compiled? _logRules;
+
+  bool IsAllowedNow(string path) => (_logRules ??= Whitelist.Compile(Cfg)).Check(path) == null;
 
   UIElement PageLog()
   {
+    _logRules = Whitelist.Compile(Cfg);
     var sp = new StackPanel();
     sp.Children.Add(H1("יומן חסימות"));
     sp.Children.Add(Para("כאן רואים מה נחסם (או היה נחסם במצב בדיקה / למידה) בחשבונות היעד, מקובץ לפי תוכנה. כך מגלים מה עוד צריך להתיר – ומתירים בלחיצה."));

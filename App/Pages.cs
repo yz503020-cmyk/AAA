@@ -320,6 +320,33 @@ public partial class MainWindow
   static bool InUserProfile(string p) =>
     p.StartsWith(Path.Combine(Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.Windows))!, "Users") + "\\", StringComparison.OrdinalIgnoreCase);
 
+  /// <summary>
+  /// אם הנתיב לא קיים, אבל אותו נתיב בתיקיית ה-32 ביט (Program Files (x86) / SysWOW64) קיים – מחזיר אותו. אחרת null.
+  /// </summary>
+  static string? X86Fix(string path, bool isFolder)
+  {
+    try
+    {
+      if (isFolder ? Directory.Exists(path) : File.Exists(path)) return null;
+      var win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+      var pairs = new[]
+      {
+        (Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)),
+        (Path.Combine(win, "System32"), Path.Combine(win, "SysWOW64")),
+      };
+      foreach (var (from, to) in pairs)
+      {
+        if (to.Length == 0 || from.Equals(to, StringComparison.OrdinalIgnoreCase)) continue;
+        var prefix = from.TrimEnd('\\') + "\\";
+        if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+        var alt = to.TrimEnd('\\') + "\\" + path[prefix.Length..];
+        if (isFolder ? Directory.Exists(alt) : File.Exists(alt)) return alt;
+      }
+    }
+    catch { }
+    return null;
+  }
+
   List<InstalledApp>? _allProgs;
   readonly HashSet<string> _progPick = new();
   List<(string name, string pub)>? _storeApps;
@@ -480,6 +507,18 @@ public partial class MainWindow
       {
         bool locked = Cfg.TargetSids.Count > 0 && FolderAcl.IsLocked(a.Path, Cfg.TargetSids);
         bool writable = writableList.Contains(a);
+        // היתר שנוסף מהיומן לנתיב לא נכון (Program Files במקום Program Files (x86)) – מציעים תיקון בלחיצה
+        var fixedPath = X86Fix(a.Path, a.IsFolder);
+        if (fixedPath != null)
+        {
+          text.Children.Add(Small("⚠ הנתיב הזה לא קיים במחשב. התוכנה נמצאת כנראה ב: " + fixedPath, Warn));
+          acts.Add(Btn("תקן לנתיב הנכון", () =>
+          {
+            if (Cfg.Allowed.Any(x => !x.IsPublisher && x.Path.Equals(fixedPath, StringComparison.OrdinalIgnoreCase))) Cfg.Allowed.Remove(entry);
+            else entry.Path = fixedPath;
+            MarkDirty(); Refresh();
+          }, glyph: "\uE90F"));
+        }
         if (writable)
         {
           text.Children.Add(Small("⚠ חשבון היעד יכול לכתוב לכאן – פרצה (ראה הסבר למעלה).", Warn));
